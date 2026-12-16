@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import {
+  AlertOctagon,
   BookmarkPlus,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   FileText,
   Globe,
@@ -364,34 +366,67 @@ export function ResponseAndSignoffStep({
   onOpenExport,
   onNotify,
 }: ResponseAndSignoffStepProps) {
-  const { recommended_playbooks, evidence_locker, custody_status } = dossier;
+  const { recommended_playbooks, evidence_locker, custody_status, analyst_guidance } = dossier;
+  const [checkedFollowups, setCheckedFollowups] = useState<Record<number, boolean>>({});
 
   return (
     <div className="two-col-stage">
-      {/* Left: Friendly Recommended Response & Case Sign-Off */}
+      {/* Left: Prioritized Analyst Action Playbook & Sign-Off */}
       <section className="story-card" aria-label="Recommended Response & Case Sign-Off">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
           <Zap size={18} color="var(--brand)" />
-          <h2 style={{ margin: 0, fontSize: '1.06rem' }}>1. Recommended Response Actions</h2>
+          <h2 style={{ margin: 0, fontSize: '1.08rem' }}>
+            1. Prioritized Analyst Action Playbook
+          </h2>
         </div>
+
+        {/* Common Analyst Mistake to Avoid */}
+        {analyst_guidance?.avoid_mistake && (
+          <div
+            className="soft-box"
+            style={{
+              background: 'var(--warn-soft)',
+              borderColor: 'color-mix(in srgb, var(--warn) 35%, var(--border))',
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 750, color: 'var(--warn)', fontSize: '0.86rem' }}>
+              <AlertOctagon size={15} /> Common Analyst Mistake to Avoid
+            </div>
+            <div style={{ fontSize: '0.84rem', color: 'var(--text)' }}>
+              {analyst_guidance.avoid_mistake}
+            </div>
+          </div>
+        )}
 
         {recommended_playbooks.length === 0 ? (
           <div className="soft-box" style={{ background: 'var(--safe-soft)', marginBottom: 18 }}>
             <strong style={{ color: 'var(--safe)' }}>No Containment Needed</strong>
             <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-              This case appears benign — you can mark it as a Safe / False Positive below.
+              This case appears benign — you can mark it as Authorized / Safe below.
             </div>
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 10, marginBottom: 20 }}>
-            {recommended_playbooks.map((pb) => {
+          <div style={{ display: 'grid', gap: 11, marginBottom: 18 }}>
+            {recommended_playbooks.map((pb, idx) => {
               const alreadyRun = dossier.response_actions.some(
                 (a) => a.action_type === pb.action_type && a.target === pb.target,
               );
+              const prioNum = pb.priority ?? idx + 1;
+              const urgencyCls =
+                pb.urgency === 'immediate'
+                  ? 'pill-danger'
+                  : pb.urgency === 'high'
+                    ? 'pill-warn'
+                    : 'pill-brand';
+
               return (
                 <div key={`${pb.action_type}-${pb.target}`} className="soft-box">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <strong>{pb.label}</strong>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className={`pill ${urgencyCls}`}>Priority #{prioNum}</span>
+                      {pb.phase && <span className="pill">{pb.phase}</span>}
+                    </div>
                     <button
                       type="button"
                       className={`btn ${alreadyRun ? '' : 'btn-danger'}`}
@@ -400,15 +435,23 @@ export function ResponseAndSignoffStep({
                     >
                       {alreadyRun ? (
                         <>
-                          <CheckCircle2 size={14} /> Action Completed
+                          <CheckCircle2 size={14} /> Completed
                         </>
                       ) : (
                         <>
-                          <Zap size={14} /> Run Containment
+                          <Zap size={14} /> Run Action
                         </>
                       )}
                     </button>
                   </div>
+
+                  <strong style={{ fontSize: '0.94rem' }}>{pb.label}</strong>
+
+                  {pb.why_recommended && (
+                    <div style={{ fontSize: '0.83rem', color: 'var(--muted)' }}>
+                      <strong>Why do this:</strong> {pb.why_recommended}
+                    </div>
+                  )}
 
                   <details className="tech-disclosure">
                     <summary>Show generated security CLI command</summary>
@@ -430,6 +473,51 @@ export function ResponseAndSignoffStep({
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {/* Follow-up Eradication & Cleanup Checklist */}
+        {(analyst_guidance?.manual_followups.length ?? 0) > 0 && (
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 8 }}>
+              <ClipboardCheck size={17} color="var(--brand)" />
+              <strong style={{ fontSize: '0.94rem' }}>
+                Follow-Up Cleanup &amp; Recovery Checklist
+              </strong>
+            </div>
+            <div style={{ display: 'grid', gap: 7 }}>
+              {analyst_guidance!.manual_followups.map((item, idx) => (
+                <label
+                  key={idx}
+                  className="soft-box"
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    cursor: 'pointer',
+                    padding: '11px 13px',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(checkedFollowups[idx])}
+                    onChange={(e) =>
+                      setCheckedFollowups((m) => ({ ...m, [idx]: e.target.checked }))
+                    }
+                    style={{ marginTop: 3 }}
+                  />
+                  <span
+                    style={{
+                      fontSize: '0.84rem',
+                      textDecoration: checkedFollowups[idx] ? 'line-through' : 'none',
+                      color: checkedFollowups[idx] ? 'var(--muted)' : 'var(--text)',
+                    }}
+                  >
+                    {item}
+                  </span>
+                </label>
+              ))}
+            </div>
           </div>
         )}
 

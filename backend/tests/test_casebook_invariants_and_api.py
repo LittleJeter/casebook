@@ -227,3 +227,18 @@ def test_ip_ownership_whois_cidr_and_unindexed_invariant(client: TestClient) -> 
     assert r_unknown.json()["indexed"] is False
     assert r_unknown.json()["owner_org"] == "Unindexed Public Allocation"
 
+
+def test_prioritized_analyst_guidance_and_what_not_to_do(client: TestClient) -> None:
+    # C-401: Endpoint C2 case prioritizes host isolation #1 and warns against rebooting
+    d401 = client.post("/api/v1/cases/macro_spearphish_c2/activate").json()["active_dossier"]
+    assert d401["recommended_playbooks"][0]["priority"] == 1
+    assert d401["recommended_playbooks"][0]["action_type"] == "isolate_host"
+    assert "why_recommended" in d401["recommended_playbooks"][0]
+    assert "reboot" in d401["analyst_guidance"]["avoid_mistake"].lower()
+
+    # C-402: AitM link-only case prioritizes Okta session revocation #1 and warns NOT to re-image
+    d402 = client.post("/api/v1/cases/aitm_oauth_harvest/activate").json()["active_dossier"]
+    assert d402["recommended_playbooks"][0]["action_type"] == "revoke_oauth_sessions"
+    assert "re-imaging" in d402["analyst_guidance"]["avoid_mistake"].lower()
+
+

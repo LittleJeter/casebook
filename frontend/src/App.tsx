@@ -473,6 +473,41 @@ export function App() {
                   <RotateCcw size={14} /> Reset Case
                 </button>
               </div>
+
+              {/* Immediate Recommended Next Action Callout Strip (Visible on Every Step!) */}
+              {dossier.analyst_guidance && (
+                <div
+                  style={{
+                    padding: '12px 15px',
+                    borderRadius: 12,
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border-strong)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: '0.73rem', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--brand)' }}>
+                      Recommended Analyst Next Step
+                    </div>
+                    <div style={{ fontSize: '0.88rem', fontWeight: 650 }}>
+                      {dossier.analyst_guidance.headline_priority}
+                    </div>
+                  </div>
+                  {step !== 4 && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setStep(4)}
+                    >
+                      Open Action Playbook <ArrowRight size={14} />
+                    </button>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* 4-Step Guided Investigation Stepper */}

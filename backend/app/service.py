@@ -220,65 +220,185 @@ def build_case_dossier(
         )
     ]
 
-    # Recommended containment playbooks tailored to observed forensic artifacts
-    recommended_playbooks: list[dict[str, str]] = []
-    if any(h["log_source"] == "sysmon_edr" and not h["suppressed"] for h in detections):
+    active_hits = [d for d in detections if not d["suppressed"]]
+    malicious_iocs = [i for i in iocs if i["verdict"] == "malicious"]
+    obfuscated_procs = [
+        p for p in edr_parsed["flattened_processes"] if p["deobfuscation"]["was_obfuscated"]
+    ]
+    has_edr_hit = any(h["log_source"] == "sysmon_edr" and not h["suppressed"] for h in detections)
+    has_beacons = any(b["is_periodic_beacon"] for b in net_parsed["beacons"])
+    has_dns_tunnel = any(d["is_tunnel_or_dga"] for d in net_parsed["dns_analysis"])
+    has_lsass = any(
+        "LSASS_MEMORY_ACCESS" in p.get("lineage_flags", [])
+        for p in edr_parsed["flattened_processes"]
+    )
+    has_persistence = any(
+        bool(
+            set(p.get("lineage_flags", []))
+            & {"SCHEDULED_TASK_PERSISTENCE", "REGISTRY_RUN_PERSISTENCE"}
+        )
+        for p in edr_parsed["flattened_processes"]
+    )
+    has_deceptive_link = any(lnk.get("deceptive_mismatch") for lnk in email_parsed.get("links", []))
+
+    # Prioritized, evidence-driven Analyst Playbooks with plain-English "Why" rationale
+    recommended_playbooks: list[dict[str, Any]] = []
+
+    if has_edr_hit:
+        why_iso = (
+            f"Active C2 heartbeat or DNS exfiltration detected from {case.host_name} — network-contain the workstation immediately so the attacker cannot issue live commands or leak more data."
+            if (has_beacons or has_dns_tunnel)
+            else f"Malicious child process execution confirmed on {case.host_name} — isolate the host via EDR while keeping the sensor management tunnel open."
+        )
         recommended_playbooks.append(
             {
                 "action_type": "isolate_host",
-                "label": f"Isolate Endpoint {case.host_name}",
+                "phase": "Immediate Containment (First 5 Min)",
+                "urgency": "immediate",
+                "label": f"Isolate Workstation {case.host_name}",
+                "why_recommended": why_iso,
                 "target": case.host_name,
                 "cli_preview": synthesize_containment_cli("isolate_host", case.host_name),
             }
         )
-    if email_parsed.get("from_domain") and email_parsed["authentication"]["dmarc"] == "fail":
-        dom = email_parsed["from_domain"]
-        recommended_playbooks.append(
-            {
-                "action_type": "block_sender_domain",
-                "label": f"Block Sender Domain ({dom})",
-                "target": dom,
-                "cli_preview": synthesize_containment_cli("block_sender_domain", dom),
-            }
-        )
-    if any(lnk.get("deceptive_mismatch") for lnk in email_parsed.get("links", [])):
+
+    if has_deceptive_link or has_lsass:
         user_email = email_parsed.get("to_addr") or case.affected_user
+        why_revoke = (
+            f"LSASS credential memory was dumped on {case.host_name} — revoke active SSO/Kerberos sessions and rotate passwords for {user_email} immediately."
+            if has_lsass
+            else "User clicked a deceptive AitM reverse-proxy login link — revoking active Okta/OAuth session tokens cuts off stolen post-MFA cookies."
+        )
         recommended_playbooks.append(
             {
                 "action_type": "revoke_oauth_sessions",
-                "label": f"Revoke IdP / OAuth Tokens ({user_email})",
+                "phase": (
+                    "Immediate Containment (First 5 Min)"
+                    if not has_edr_hit
+                    else "Account & Credential Recovery"
+                ),
+                "urgency": "immediate",
+                "label": f"Revoke SSO & OAuth Sessions ({user_email})",
+                "why_recommended": why_revoke,
                 "target": user_email,
                 "cli_preview": synthesize_containment_cli("revoke_oauth_sessions", user_email),
             }
         )
+
     for ioc in iocs:
         if ioc["verdict"] == "malicious" and ioc["ioc_type"] == "domain":
             recommended_playbooks.append(
                 {
                     "action_type": "sinkhole_c2_domain",
-                    "label": f"DNS Sinkhole {ioc['defanged_value']}",
+                    "phase": "Network & Perimeter Blocking",
+                    "urgency": "high",
+                    "label": f"Sinkhole Malicious Domain ({ioc['defanged_value']})",
+                    "why_recommended": (
+                        f"Blocks {ioc['defanged_value']} ({ioc['threat_family']}) across internal DNS resolvers and firewall EDLs so no other employee workstation can reach it."
+                    ),
                     "target": ioc["raw_value"],
                     "cli_preview": synthesize_containment_cli("sinkhole_c2_domain", ioc["raw_value"]),
                 }
             )
             break
+
+    if email_parsed.get("from_domain") and email_parsed["authentication"]["dmarc"] == "fail":
+        dom = email_parsed["from_domain"]
+        recommended_playbooks.append(
+            {
+                "action_type": "block_sender_domain",
+                "phase": "Email Gateway Hardening",
+                "urgency": "high",
+                "label": f"Quarantine & Block Sender ({dom})",
+                "why_recommended": (
+                    f"Sender domain '{dom}' failed DMARC alignment — block at the secure email gateway so follow-up waves to other employees are quarantined."
+                ),
+                "target": dom,
+                "cli_preview": synthesize_containment_cli("block_sender_domain", dom),
+            }
+        )
+
     for ioc in iocs:
         if ioc["ioc_type"] == "sha256" and ioc["verdict"] == "malicious":
             recommended_playbooks.append(
                 {
                     "action_type": "ban_sha256_hash",
-                    "label": f"Fleet Hash Ban ({ioc['raw_value'][:12]}…)",
+                    "phase": "Fleet-Wide Endpoint Prevention",
+                    "urgency": "follow_up",
+                    "label": f"Ban Payload Hash Across Fleet ({ioc['raw_value'][:12]}…)",
+                    "why_recommended": (
+                        f"Prevents any other workstation from opening or executing this exact weaponized file ({ioc['local_context']})."
+                    ),
                     "target": ioc["raw_value"],
                     "cli_preview": synthesize_containment_cli("ban_sha256_hash", ioc["raw_value"]),
                 }
             )
             break
 
-    active_hits = [d for d in detections if not d["suppressed"]]
-    malicious_iocs = [i for i in iocs if i["verdict"] == "malicious"]
-    obfuscated_procs = [
-        p for p in edr_parsed["flattened_processes"] if p["deobfuscation"]["was_obfuscated"]
-    ]
+    for idx, pb in enumerate(recommended_playbooks, start=1):
+        pb["priority"] = idx
+
+    manual_followups: list[str] = []
+    if has_persistence:
+        manual_followups.append(
+            "Remove attacker persistence (Scheduled Task or HKCU\\...\\Run registry entry) and delete dropped payload binary before lifting host isolation."
+        )
+    if email_parsed.get("message_id") and email_parsed["authentication"]["dmarc"] == "fail":
+        manual_followups.append(
+            f"Search mail logs for Message-ID {email_parsed['message_id']} and purge any unread copies from other employee inboxes."
+        )
+    if has_lsass:
+        manual_followups.append(
+            f"Force password reset + Kerberos TGT double-reset for {case.affected_user} and audit domain logs for lateral logins from {case.host_ip}."
+        )
+    if not active_hits:
+        manual_followups.append(
+            "Mark conclusion as 'Authorized Activity (Safe)' or add a 30-day scoped mute in 'Rules & Alert Tuning' if this vendor sends monthly invoices."
+        )
+
+    if not active_hits:
+        headline_priority = (
+            "No containment needed — sender passed DMARC and computer activity is clean. "
+            "Record conclusion as Safe / Authorized in Step 4."
+        )
+        avoid_mistake = (
+            "Do NOT block shared email providers (like sendgrid.net) globally or create permanent '*' wildcard suppressions — scope any mute strictly to the verified sender domain with a 30-day expiry."
+        )
+    elif has_edr_hit and not has_lsass:
+        headline_priority = (
+            f"Priority #1: Isolate {case.host_name} first — malicious script activity and outbound C2 callbacks are active on the workstation."
+        )
+        avoid_mistake = (
+            "Do NOT reboot or power off the PC before isolating — rebooting wipes volatile memory evidence and triggers the attacker's startup persistence."
+        )
+    elif has_lsass:
+        headline_priority = (
+            f"Priority #1: Isolate {case.host_name} AND revoke {case.affected_user}'s sessions — Windows login memory (LSASS) was dumped prior to DNS data exfiltration."
+        )
+        avoid_mistake = (
+            "Do NOT lift host containment before rotating the user's password and revoking tokens — the attacker already exfiltrated in-memory credentials over DNS."
+        )
+    elif has_deceptive_link:
+        user_email = email_parsed.get("to_addr") or case.affected_user
+        headline_priority = (
+            f"Priority #1: Revoke {user_email}'s Okta/OAuth sessions immediately — this was an AitM browser login theft (zero malware installed on the PC)."
+        )
+        avoid_mistake = (
+            f"Do NOT waste time re-imaging {case.host_name} or only resetting the password — AitM proxies steal post-MFA session cookies, which stay valid until active sessions are revoked!"
+        )
+    else:
+        headline_priority = (
+            "Priority #1: Block the spoofed sender domain and verify whether the recipient clicked any link or opened an attachment."
+        )
+        avoid_mistake = (
+            "Do NOT close the case before checking endpoint process & DNS logs for the recipient's workstation."
+        )
+
+    analyst_guidance = {
+        "headline_priority": headline_priority,
+        "avoid_mistake": avoid_mistake,
+        "manual_followups": manual_followups,
+    }
 
     return {
         "case": {
@@ -326,6 +446,7 @@ def build_case_dossier(
         },
         "response_actions": actions,
         "recommended_playbooks": recommended_playbooks,
+        "analyst_guidance": analyst_guidance,
     }
 
 

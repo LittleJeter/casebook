@@ -283,11 +283,20 @@ export interface ActiveDossier {
     executed_at: string;
   }>;
   recommended_playbooks: Array<{
+    priority?: number;
+    phase?: string;
+    urgency?: 'immediate' | 'high' | 'follow_up';
     action_type: string;
     label: string;
+    why_recommended?: string;
     target: string;
     cli_preview: string;
   }>;
+  analyst_guidance?: {
+    headline_priority: string;
+    avoid_mistake: string;
+    manual_followups: string[];
+  };
 }
 
 export interface TuningRuleItem {
