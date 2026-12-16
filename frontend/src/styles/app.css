@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   /* Friendly Daylight Storyboard & Rich Cozy Evening Dark Mode */
   --bg: light-dark(#f5f7fb, #0c111d);

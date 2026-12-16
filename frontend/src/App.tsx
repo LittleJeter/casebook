@@ -66,6 +66,8 @@ function readScheme(): Scheme {
 }
 
 function applyScheme(next: Scheme) {
+  document.documentElement.dataset.scheme = next;
+  document.documentElement.style.colorScheme = next;
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.setAttribute('content', next);
   try {
