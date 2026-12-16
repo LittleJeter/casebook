@@ -212,6 +212,64 @@ export interface EvidenceBlock {
   note: string;
 }
 
+export interface TimelineMilestone {
+  timestamp: string;
+  stage: string;
+  title: string;
+  detail: string;
+  kind: 'danger' | 'warning' | 'brand' | 'safe' | 'info';
+}
+
+export interface SlaMetrics {
+  target_minutes: number;
+  mttd_seconds: number | null;
+  mttd_display: string;
+  mttc_seconds: number | null;
+  mttc_display: string;
+  sla_status: string;
+  sla_label: string;
+}
+
+export interface FleetBlastRadius {
+  queried_indicator: string;
+  defanged_indicator: string;
+  indexed_in_fleet: boolean;
+  campaign_note: string;
+  mailbox_hit_count: number;
+  unopened_mailboxes_to_purge: number;
+  endpoint_hit_count: number;
+  mailbox_hits: Array<{
+    recipient: string;
+    host_name: string;
+    delivery_state: string;
+    plain_status: string;
+  }>;
+  endpoint_hits: Array<{
+    host_name: string;
+    user: string;
+    artifact: string;
+    compromised: boolean;
+  }>;
+  related_cases: Array<{
+    slug: string;
+    case_number: string;
+    title: string;
+    host_name: string;
+  }>;
+}
+
+export interface ScratchpadResult {
+  input_sha256: string;
+  transforms_applied: string[];
+  decoded_text: string;
+  suspicious_markers: string[];
+  defanged_iocs: Array<{
+    ioc_type: string;
+    defanged_value: string;
+    owner_summary: string | null;
+  }>;
+}
+
 export interface CustodyVerification {
   valid: boolean;
   entry_count: number;
@@ -297,6 +355,9 @@ export interface ActiveDossier {
     avoid_mistake: string;
     manual_followups: string[];
   };
+  timeline?: TimelineMilestone[];
+  sla?: SlaMetrics;
+  fleet_blast_radius?: FleetBlastRadius;
 }
 
 export interface TuningRuleItem {

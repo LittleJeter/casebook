@@ -242,3 +242,42 @@ def test_prioritized_analyst_guidance_and_what_not_to_do(client: TestClient) -> 
     assert "re-imaging" in d402["analyst_guidance"]["avoid_mistake"].lower()
 
 
+def test_fleet_blast_radius_kill_chain_sla_timeline_and_scratchpad(client: TestClient) -> None:
+    d401 = client.post("/api/v1/cases/macro_spearphish_c2/activate").json()["active_dossier"]
+
+    # 1. Unified chronological timeline & MTTD / SLA target
+    assert len(d401["timeline"]) >= 7
+    assert d401["sla"]["target_minutes"] == 15
+    assert d401["sla"]["mttd_seconds"] == 236  # 14:02:04 -> 14:06:00 (3m 56s)
+    assert d401["sla"]["mttd_display"] == "3m 56s"
+
+    # 2. Fleet blast-radius hunt shows 2 unopened mailboxes to purge for acrne-corp.com
+    hunt = d401["fleet_blast_radius"]
+    assert hunt["queried_indicator"] == "acrne-corp.com"
+    assert hunt["mailbox_hit_count"] == 4
+    assert hunt["unopened_mailboxes_to_purge"] == 2
+
+    # Unindexed custom indicator strictly reports 0 fleet hits (never fabricated)
+    r_hunt_unknown = client.get("/api/v1/hunt?indicator=totally-unseen-domain-991.net")
+    assert r_hunt_unknown.status_code == 200
+    assert r_hunt_unknown.json()["indexed_in_fleet"] is False
+    assert r_hunt_unknown.json()["mailbox_hit_count"] == 0
+
+    # 3. Analyst Quick-Decode & Defang Scratchpad decodes URL-encoded + caret/backtick + defangs IPs with owner
+    r_pad = client.post(
+        "/api/v1/scratchpad/decode",
+        json={
+            "raw_text": "p^o^w^e^r^s^h^e^l^l -c I`E`X https%3A%2F%2F203.0.113.88%2Flogin%3Fuser%3Dvictim%40acme.io"
+        },
+    )
+    assert r_pad.status_code == 200
+    pad = r_pad.json()
+    assert "url_percent_decoded" in pad["transforms_applied"]
+    assert "stripped_cmd_caret_evasion" in pad["transforms_applied"]
+    assert "https://203.0.113.88/login?user=victim@acme.io" in pad["decoded_text"]
+    ip_item = next(x for x in pad["defanged_iocs"] if x["ioc_type"] == "ipv4")
+    assert ip_item["defanged_value"] == "203[.]0[.]113[.]88"
+    assert "DigitalOcean" in (ip_item["owner_summary"] or "")
+
+
+

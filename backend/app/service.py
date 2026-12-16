@@ -29,6 +29,10 @@ from app.forensics.cases import get_seeded_cases
 from app.forensics.edr_tree import build_edr_process_tree
 from app.forensics.email_parser import parse_eml_artifact
 from app.forensics.network_c2 import analyze_c2_and_dns
+from app.forensics.timeline_hunt import (
+    build_kill_chain_timeline_and_sla,
+    hunt_fleet_blast_radius,
+)
 from app.intel.enricher import extract_and_enrich_iocs
 from app.intel.ip_whois import lookup_ip_ownership
 from app.intel.stix_export import build_dfir_postmortem_markdown, build_stix_bundle
@@ -400,23 +404,55 @@ def build_case_dossier(
         "manual_followups": manual_followups,
     }
 
+    case_summary_dict = {
+        "slug": case.slug,
+        "case_number": case.case_number,
+        "title": case.title,
+        "summary": case.summary,
+        "severity": case.severity,
+        "status": case.status,
+        "disposition": case.disposition,
+        "analyst_notes": case.analyst_notes,
+        "host_name": case.host_name,
+        "host_ip": case.host_ip,
+        "affected_user": case.affected_user,
+        "opened_at": case.opened_at,
+        "first_triaged_at": case.first_triaged_at,
+        "closed_at": case.closed_at,
+    }
+
+    timeline_bundle = build_kill_chain_timeline_and_sla(
+        case_dict=case_summary_dict,
+        email_parsed=email_parsed,
+        edr_parsed=edr_parsed,
+        response_actions=actions,
+        has_active_threats=len(active_hits) > 0,
+    )
+
+    primary_hunt_seed = (
+        email_parsed.get("from_domain")
+        or (malicious_iocs[0]["raw_value"] if malicious_iocs else "")
+        or (iocs[0]["raw_value"] if iocs else case.host_name)
+    )
+    all_rows = [
+        {
+            "slug": c.slug,
+            "case_number": c.case_number,
+            "title": c.title,
+            "host_name": c.host_name,
+            "raw_eml": c.raw_eml,
+            "edr_events_json": c.edr_events_json,
+        }
+        for c in db.scalars(select(InvestigationCase))
+    ]
+    fleet_blast_radius = hunt_fleet_blast_radius(
+        indicator=primary_hunt_seed,
+        all_case_rows=all_rows,
+        active_slug=case.slug,
+    )
+
     return {
-        "case": {
-            "slug": case.slug,
-            "case_number": case.case_number,
-            "title": case.title,
-            "summary": case.summary,
-            "severity": case.severity,
-            "status": case.status,
-            "disposition": case.disposition,
-            "analyst_notes": case.analyst_notes,
-            "host_name": case.host_name,
-            "host_ip": case.host_ip,
-            "affected_user": case.affected_user,
-            "opened_at": case.opened_at,
-            "first_triaged_at": case.first_triaged_at,
-            "closed_at": case.closed_at,
-        },
+        "case": case_summary_dict,
         "kpis": {
             "active_detections": len(active_hits),
             "suppressed_detections": len(detections) - len(active_hits),
@@ -447,6 +483,9 @@ def build_case_dossier(
         "response_actions": actions,
         "recommended_playbooks": recommended_playbooks,
         "analyst_guidance": analyst_guidance,
+        "timeline": timeline_bundle["events"],
+        "sla": timeline_bundle["sla"],
+        "fleet_blast_radius": fleet_blast_radius,
     }
 
 

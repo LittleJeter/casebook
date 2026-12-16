@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertOctagon,
   BookmarkPlus,
   Building2,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Copy,
   FileText,
   Globe,
@@ -13,10 +14,15 @@ import {
   Radio,
   Search,
   ShieldCheck,
+  Users,
   Zap,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { ActiveDossier, IpOwnershipProfile } from '../types/casebook';
+import type {
+  ActiveDossier,
+  FleetBlastRadius,
+  IpOwnershipProfile,
+} from '../types/casebook';
 
 interface NetworkIocStepProps {
   dossier: ActiveDossier;
@@ -48,6 +54,26 @@ export function NetworkAndIocStep({ dossier, onPin, onNotify }: NetworkIocStepPr
   const { network, iocs } = dossier;
   const [ipQuery, setIpQuery] = useState('203.0.113.88');
   const [lookupResult, setLookupResult] = useState<IpOwnershipProfile | null>(null);
+  const [huntQuery, setHuntQuery] = useState(
+    dossier.fleet_blast_radius?.queried_indicator ?? '',
+  );
+  const [huntResult, setHuntResult] = useState<FleetBlastRadius | null>(
+    dossier.fleet_blast_radius ?? null,
+  );
+
+  useEffect(() => {
+    setHuntQuery(dossier.fleet_blast_radius?.queried_indicator ?? '');
+    setHuntResult(dossier.fleet_blast_radius ?? null);
+  }, [dossier.case.slug, dossier.fleet_blast_radius]);
+
+  const runFleetHunt = async (indicator: string) => {
+    try {
+      const res = await api.huntFleet(indicator, dossier.case.slug);
+      setHuntResult(res);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Fleet search failed');
+    }
+  };
 
   const runIpLookup = async (targetIp: string) => {
     try {
@@ -231,6 +257,107 @@ export function NetworkAndIocStep({ dossier, onPin, onNotify }: NetworkIocStepPr
                     <div>Abuse Contact: {lookupResult.abuse_contact}</div>
                   </div>
                 </details>
+              </div>
+            )}
+          </section>
+
+          {/* Did Anyone Else Get Hit? (Fleet & Inbox Blast-Radius Check) */}
+          <section className="story-card" aria-label="Did Anyone Else Get Hit">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Users size={18} color="var(--brand)" />
+                <h2 style={{ margin: 0, fontSize: '1.05rem' }}>
+                  Did Anyone Else Get Hit? (Fleet Scope)
+                </h2>
+              </div>
+              {huntResult && huntResult.unopened_mailboxes_to_purge > 0 && (
+                <span className="pill pill-warn">
+                  {huntResult.unopened_mailboxes_to_purge} unread inbox(es) to purge
+                </span>
+              )}
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: 'var(--muted)' }}>
+              Search company mail gateways, endpoint logs, and other cases to see if other
+              employees received the same lure or contacted the same domain/IP.
+            </p>
+
+            <form
+              style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (huntQuery.trim()) void runFleetHunt(huntQuery);
+              }}
+            >
+              <input
+                className="input mono"
+                style={{ flex: 1 }}
+                value={huntQuery}
+                onChange={(e) => setHuntQuery(e.target.value)}
+                placeholder="Search sender domain, IP, or C2 host across fleet…"
+                aria-label="Fleet indicator search"
+              />
+              <button type="submit" className="btn">
+                <Search size={14} /> Check Fleet Scope
+              </button>
+            </form>
+
+            {huntResult && (
+              <div className="soft-box">
+                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  <strong>Scope Summary ({huntResult.defanged_indicator}):</strong>{' '}
+                  {huntResult.campaign_note}
+                </div>
+
+                {huntResult.mailbox_hits.length > 0 && (
+                  <div style={{ display: 'grid', gap: 6, marginTop: 4 }}>
+                    <div style={{ fontSize: '0.77rem', fontWeight: 750, color: 'var(--muted)' }}>
+                      TARGETED EMPLOYEE MAILBOXES ({huntResult.mailbox_hits.length})
+                    </div>
+                    {huntResult.mailbox_hits.map((m) => (
+                      <div
+                        key={m.recipient}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 9,
+                          background: 'var(--surface)',
+                          border: '1px solid var(--border)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                          fontSize: '0.81rem',
+                        }}
+                      >
+                        <div>
+                          <strong>{m.recipient}</strong>{' '}
+                          <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                            ({m.host_name})
+                          </span>
+                        </div>
+                        <span
+                          className={`pill ${
+                            m.delivery_state === 'opened_and_executed' ||
+                            m.delivery_state === 'link_clicked'
+                              ? 'pill-danger'
+                              : m.delivery_state === 'delivered_unopened'
+                                ? 'pill-warn'
+                                : 'pill-safe'
+                          }`}
+                        >
+                          {m.plain_status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {huntResult.related_cases.length > 0 && (
+                  <div style={{ fontSize: '0.81rem', marginTop: 4 }}>
+                    <strong>Also seen in Casebook:</strong>{' '}
+                    {huntResult.related_cases.map((rc) => rc.case_number).join(', ')}
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -593,66 +720,157 @@ export function ResponseAndSignoffStep({
         </div>
       </section>
 
-      {/* Right: Saved Evidence Locker */}
-      <section className="story-card" aria-label="Saved Evidence Locker">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldCheck size={19} color="var(--safe)" />
-            <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Saved Evidence Locker</h2>
-          </div>
-          <button
-            type="button"
-            className="btn"
-            style={{ padding: '5px 11px', fontSize: '0.78rem' }}
-            onClick={() => void onVerifyCustody()}
-          >
-            <Lock size={13} /> Verify SHA-256 Chain
-          </button>
-        </div>
-
-        <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--muted)' }}>
-          Every saved clue is sealed with a cryptographic SHA-256 chain so you can prove evidence
-          was never altered.
-        </p>
-
-        <div style={{ marginBottom: 12 }}>
-          <span className={`pill ${custody_status.valid ? 'pill-safe' : 'pill-danger'}`}>
-            {custody_status.valid
-              ? `Tamper-Proof Chain Verified (${custody_status.entry_count} items)`
-              : `Tamper Warning at Item #${custody_status.broken_at_seq}`}
-          </span>
-        </div>
-
-        <div style={{ display: 'grid', gap: 9 }}>
-          {evidence_locker.length === 0 ? (
-            <div className="soft-box" style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
-              No clues saved yet. Click <strong>Save to Evidence</strong> on any email, program,
-              or indicator in Steps 1–3.
+      {/* Right: Saved Evidence Locker + Unified Timeline & SLA Scorecard */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <section className="story-card" aria-label="Saved Evidence Locker">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={19} color="var(--safe)" />
+              <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Saved Evidence Locker</h2>
             </div>
-          ) : (
-            evidence_locker.map((blk) => (
-              <div key={blk.seq} className="soft-box">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <strong>
-                    #{blk.seq} · {blk.label}
-                  </strong>
-                  <span className="pill">{blk.artifact_type.replaceAll('_', ' ')}</span>
-                </div>
-                {blk.note && (
-                  <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{blk.note}</div>
-                )}
-                <details className="tech-disclosure">
-                  <summary>Show artifact &amp; SHA-256 custody hash</summary>
-                  <div className="mono" style={{ fontSize: '0.73rem', display: 'grid', gap: 4 }}>
-                    <div>{blk.content_excerpt}</div>
-                    <div style={{ color: 'var(--muted)' }}>Chain: {blk.chain_hash}</div>
-                  </div>
-                </details>
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: '5px 11px', fontSize: '0.78rem' }}
+              onClick={() => void onVerifyCustody()}
+            >
+              <Lock size={13} /> Verify SHA-256 Chain
+            </button>
+          </div>
+
+          <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--muted)' }}>
+            Every saved clue is sealed with a cryptographic SHA-256 chain so you can prove evidence
+            was never altered.
+          </p>
+
+          <div style={{ marginBottom: 12 }}>
+            <span className={`pill ${custody_status.valid ? 'pill-safe' : 'pill-danger'}`}>
+              {custody_status.valid
+                ? `Tamper-Proof Chain Verified (${custody_status.entry_count} items)`
+                : `Tamper Warning at Item #${custody_status.broken_at_seq}`}
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gap: 9 }}>
+            {evidence_locker.length === 0 ? (
+              <div className="soft-box" style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+                No clues saved yet. Click <strong>Save to Evidence</strong> on any email, program,
+                or indicator in Steps 1–3.
               </div>
-            ))
-          )}
-        </div>
-      </section>
+            ) : (
+              evidence_locker.map((blk) => (
+                <div key={blk.seq} className="soft-box">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <strong>
+                      #{blk.seq} · {blk.label}
+                    </strong>
+                    <span className="pill">{blk.artifact_type.replaceAll('_', ' ')}</span>
+                  </div>
+                  {blk.note && (
+                    <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{blk.note}</div>
+                  )}
+                  <details className="tech-disclosure">
+                    <summary>Show artifact &amp; SHA-256 custody hash</summary>
+                    <div className="mono" style={{ fontSize: '0.73rem', display: 'grid', gap: 4 }}>
+                      <div>{blk.content_excerpt}</div>
+                      <div style={{ color: 'var(--muted)' }}>Chain: {blk.chain_hash}</div>
+                    </div>
+                  </details>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* Unified Chronological Incident Timeline & SOC SLA Scorecard */}
+        {dossier.timeline && dossier.sla && (
+          <section className="story-card" aria-label="Start-to-Finish Timeline & SLA Metrics">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Clock size={18} color="var(--brand)" />
+                <h2 style={{ margin: 0, fontSize: '1.05rem' }}>
+                  Incident Timeline &amp; SOC Metrics
+                </h2>
+              </div>
+              <span
+                className={`pill ${
+                  dossier.sla.sla_status === 'within_sla' ||
+                  dossier.sla.sla_status === 'not_applicable_benign'
+                    ? 'pill-safe'
+                    : 'pill-brand'
+                }`}
+              >
+                {dossier.sla.sla_label}
+              </span>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 130px), 1fr))',
+                gap: 8,
+                marginBottom: 14,
+              }}
+            >
+              <div className="soft-box" style={{ padding: '10px 12px', gap: 2 }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted)' }}>
+                  TIME TO DETECT (MTTD)
+                </span>
+                <strong className="tabular" style={{ fontSize: '1.05rem' }}>
+                  {dossier.sla.mttd_display}
+                </strong>
+              </div>
+              <div className="soft-box" style={{ padding: '10px 12px', gap: 2 }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted)' }}>
+                  TIME TO CONTAIN (MTTC)
+                </span>
+                <strong className="tabular" style={{ fontSize: '1.05rem' }}>
+                  {dossier.sla.mttc_display}
+                </strong>
+              </div>
+              <div className="soft-box" style={{ padding: '10px 12px', gap: 2 }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted)' }}>
+                  SOC TARGET SLA
+                </span>
+                <strong className="tabular" style={{ fontSize: '1.05rem' }}>
+                  {dossier.sla.target_minutes}m
+                </strong>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gap: 8 }}>
+              {dossier.timeline.map((ev, idx) => (
+                <div
+                  key={`${ev.timestamp}-${idx}`}
+                  className="soft-box"
+                  style={{ padding: '10px 12px', gap: 3 }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      className={`pill ${
+                        ev.kind === 'danger'
+                          ? 'pill-danger'
+                          : ev.kind === 'warning'
+                            ? 'pill-warn'
+                            : ev.kind === 'safe'
+                              ? 'pill-safe'
+                              : 'pill-brand'
+                      }`}
+                    >
+                      {ev.stage}
+                    </span>
+                    <span className="mono tabular" style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                      {ev.timestamp.slice(11, 19)} UTC
+                    </span>
+                  </div>
+                  <strong style={{ fontSize: '0.86rem' }}>{ev.title}</strong>
+                  <div style={{ fontSize: '0.79rem', color: 'var(--muted)' }}>{ev.detail}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

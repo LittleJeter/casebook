@@ -10,11 +10,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.custody import pin_evidence_item, verify_case_custody_chain
-from app.database import SessionLocal, get_db, init_db
+from app.database import InvestigationCase, SessionLocal, get_db, init_db
+from app.forensics.timeline_hunt import (
+    decode_and_defang_scratchpad,
+    hunt_fleet_blast_radius,
+)
 from app.intel.ip_whois import lookup_ip_ownership
 from app.service import (
     activate_case,
@@ -90,6 +95,10 @@ class CreateTuningRuleRequest(BaseModel):
 
 class RuleToggleRequest(BaseModel):
     enabled: bool
+
+
+class ScratchpadRequest(BaseModel):
+    raw_text: str
 
 
 class CustomIngestRequest(BaseModel):
@@ -242,6 +251,36 @@ def patch_toggle_rule(
 def get_ip_intelligence(ip_address: str) -> dict[str, Any]:
     try:
         return lookup_ip_ownership(ip_address)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/hunt")
+def get_fleet_hunt(
+    db: DbSession, indicator: str, active_slug: str = ""
+) -> dict[str, Any]:
+    rows = [
+        {
+            "slug": c.slug,
+            "case_number": c.case_number,
+            "title": c.title,
+            "host_name": c.host_name,
+            "raw_eml": c.raw_eml,
+            "edr_events_json": c.edr_events_json,
+        }
+        for c in db.scalars(select(InvestigationCase))
+    ]
+    return hunt_fleet_blast_radius(
+        indicator=indicator,
+        all_case_rows=rows,
+        active_slug=active_slug,
+    )
+
+
+@app.post("/api/v1/scratchpad/decode")
+def post_scratchpad_decode(payload: ScratchpadRequest) -> dict[str, Any]:
+    try:
+        return decode_and_defang_scratchpad(payload.raw_text)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

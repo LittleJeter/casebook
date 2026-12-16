@@ -1,7 +1,9 @@
 import type {
   CaseExportPackage,
   CustodyVerification,
+  FleetBlastRadius,
   IpOwnershipProfile,
+  ScratchpadResult,
   SocRuleItem,
   WorkbenchPayload,
 } from '../types/casebook';
@@ -110,4 +112,13 @@ export const api = {
     req<CaseExportPackage>(`/cases/${encodeURIComponent(slug)}/export`),
   lookupIp: (ip: string) =>
     req<IpOwnershipProfile>(`/intel/ip/${encodeURIComponent(ip.trim())}`),
+  huntFleet: (indicator: string, activeSlug = '') =>
+    req<FleetBlastRadius>(
+      `/hunt?indicator=${encodeURIComponent(indicator.trim())}&active_slug=${encodeURIComponent(activeSlug)}`,
+    ),
+  decodeScratchpad: (raw_text: string) =>
+    req<ScratchpadResult>('/scratchpad/decode', {
+      method: 'POST',
+      body: JSON.stringify({ raw_text }),
+    }),
 };
