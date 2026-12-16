@@ -1,8 +1,34 @@
+export interface IpOwnershipProfile {
+  ip: string;
+  defanged_ip: string;
+  indexed: boolean;
+  owner_org: string;
+  isp: string;
+  asn: string;
+  cidr_block: string;
+  rir: string;
+  country: string;
+  country_code: string;
+  city: string;
+  ptr_record: string;
+  infra_type: string;
+  abuse_contact: string;
+  hosting_risk:
+    | 'high_risk_hosting'
+    | 'rented_cloud_vps'
+    | 'shared_cloud'
+    | 'trusted_provider'
+    | 'internal_lan'
+    | 'unknown';
+  analyst_insight: string;
+}
+
 export interface EmailHop {
   hop: number;
   from_host: string;
   by_host: string;
   ip: string | null;
+  ip_profile?: IpOwnershipProfile | null;
   timestamp: string;
   raw: string;
 }
@@ -130,6 +156,7 @@ export interface BeaconFinding {
   mean_interval_seconds: number;
   jitter_cv: number;
   is_periodic_beacon: boolean;
+  ip_profile?: IpOwnershipProfile | null;
 }
 
 export interface DnsEntropyFinding {
@@ -154,6 +181,7 @@ export interface EnrichedIoc {
   first_seen_days: number | null;
   intel_source: string;
   local_context: string;
+  ip_profile?: IpOwnershipProfile | null;
 }
 
 export interface DetectionHit {

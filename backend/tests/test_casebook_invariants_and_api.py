@@ -201,3 +201,29 @@ def test_unknown_intel_invariant_stix_defanging_and_sha256_custody_tamper(
     assert broken.status_code == 200
     assert broken.json()["valid"] is False
     assert broken.json()["broken_at_seq"] == 1
+
+
+def test_ip_ownership_whois_cidr_and_unindexed_invariant(client: TestClient) -> None:
+    # 1. Exact case IP ownership enrichment on workbench IOCs and SMTP hops
+    wb = client.get("/api/v1/workbench").json()["active_dossier"]
+    ip_ioc = next(i for i in wb["iocs"] if i["raw_value"] == "198.51.100.42")
+    assert ip_ioc["ip_profile"]["owner_org"] == "Bulletproof-VPS Hosting B.V."
+    assert ip_ioc["ip_profile"]["asn"] == "AS209854"
+    assert ip_ioc["ip_profile"]["country_code"] == "NL"
+
+    # 2. Live lookup endpoint supports defanged IPs, CIDR prefix blocks (AWS / SendGrid), and RFC 1918
+    r_do = client.get("/api/v1/intel/ip/203[.]0[.]113[.]88")
+    assert r_do.status_code == 200
+    assert r_do.json()["owner_org"] == "DigitalOcean, LLC"
+
+    r_aws = client.get("/api/v1/intel/ip/52.14.88.10")
+    assert r_aws.status_code == 200
+    assert r_aws.json()["owner_org"] == "Amazon Technologies Inc. (AWS)"
+    assert r_aws.json()["asn"] == "AS16509"
+
+    # 3. Unindexed public IP strictly reports 'Unindexed Public Allocation' (never fabricated!)
+    r_unknown = client.get("/api/v1/intel/ip/93.184.216.34")
+    assert r_unknown.status_code == 200
+    assert r_unknown.json()["indexed"] is False
+    assert r_unknown.json()["owner_org"] == "Unindexed Public Allocation"
+

@@ -30,6 +30,7 @@ from app.forensics.edr_tree import build_edr_process_tree
 from app.forensics.email_parser import parse_eml_artifact
 from app.forensics.network_c2 import analyze_c2_and_dns
 from app.intel.enricher import extract_and_enrich_iocs
+from app.intel.ip_whois import lookup_ip_ownership
 from app.intel.stix_export import build_dfir_postmortem_markdown, build_stix_bundle
 
 VALID_DISPOSITIONS = {
@@ -193,6 +194,11 @@ def build_case_dossier(
     edr_events = json.loads(case.edr_events_json or "[]")
     edr_parsed = build_edr_process_tree(edr_events)
     net_parsed = analyze_c2_and_dns(edr_parsed["network_events"], edr_parsed["dns_events"])
+    for b in net_parsed["beacons"]:
+        try:
+            b["ip_profile"] = lookup_ip_ownership(b["dest_ip"])
+        except ValueError:
+            b["ip_profile"] = None
     iocs = extract_and_enrich_iocs(email_parsed, edr_parsed, net_parsed)
     facts = build_facts_from_forensics(email_parsed, edr_parsed, net_parsed, iocs)
     detections = evaluate_case_detections(facts, rules, en_map, active_tuning)

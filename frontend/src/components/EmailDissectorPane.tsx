@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   BookmarkPlus,
+  Building2,
   CheckCircle2,
   ExternalLink,
   Mail,
@@ -57,6 +58,9 @@ export function EmailDissectorPane({ email, onPin }: EmailDissectorPaneProps) {
   }
 
   const isClean = email.phishing_signals.length === 0;
+  const externalSenderHop = email.received_hops.find(
+    (h) => h.ip_profile && h.ip_profile.hosting_risk !== 'internal_lan',
+  );
 
   return (
     <div className="two-col-stage">
@@ -250,11 +254,53 @@ export function EmailDissectorPane({ email, onPin }: EmailDissectorPaneProps) {
           </h2>
         </div>
 
-        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 16 }}>
+        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 14 }}>
           {authPill('SPF', email.authentication.spf)}
           {authPill('DKIM', email.authentication.dkim)}
           {authPill('DMARC', email.authentication.dmarc)}
         </div>
+
+        {/* Originating Mail Server IP Ownership Card */}
+        {externalSenderHop?.ip_profile && (
+          <div
+            className="soft-box"
+            style={{
+              marginBottom: 14,
+              background:
+                externalSenderHop.ip_profile.hosting_risk === 'trusted_provider'
+                  ? 'var(--safe-soft)'
+                  : 'var(--surface-soft)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <Building2 size={15} color="var(--brand)" />
+                <strong style={{ fontSize: '0.88rem' }}>
+                  Sending Server Owner: {externalSenderHop.ip_profile.owner_org}
+                </strong>
+              </div>
+              <span
+                className={`pill ${
+                  externalSenderHop.ip_profile.hosting_risk === 'trusted_provider'
+                    ? 'pill-safe'
+                    : externalSenderHop.ip_profile.hosting_risk === 'high_risk_hosting'
+                      ? 'pill-danger'
+                      : 'pill-warn'
+                }`}
+              >
+                {externalSenderHop.ip_profile.infra_type}
+              </span>
+            </div>
+            <div className="mono" style={{ fontSize: '0.77rem', color: 'var(--muted)' }}>
+              IP {externalSenderHop.ip_profile.defanged_ip} · {externalSenderHop.ip_profile.asn} (
+              {externalSenderHop.ip_profile.cidr_block}) · {externalSenderHop.ip_profile.city},{' '}
+              {externalSenderHop.ip_profile.country}
+            </div>
+            <div style={{ fontSize: '0.83rem', color: 'var(--muted)' }}>
+              {externalSenderHop.ip_profile.analyst_insight}
+            </div>
+          </div>
+        )}
 
         {isClean ? (
           <div className="soft-box" style={{ background: 'var(--safe-soft)' }}>

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.custody import pin_evidence_item, verify_case_custody_chain
 from app.database import SessionLocal, get_db, init_db
+from app.intel.ip_whois import lookup_ip_ownership
 from app.service import (
     activate_case,
     bootstrap_cases,
@@ -235,6 +236,14 @@ def patch_toggle_rule(
         return toggle_rule(db, rule_id, payload.enabled)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/v1/intel/ip/{ip_address}")
+def get_ip_intelligence(ip_address: str) -> dict[str, Any]:
+    try:
+        return lookup_ip_ownership(ip_address)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/v1/cases/{slug}/export")

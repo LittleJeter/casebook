@@ -1,15 +1,20 @@
+import { useState } from 'react';
 import {
   BookmarkPlus,
+  Building2,
   CheckCircle2,
   Copy,
   FileText,
   Globe,
   Lock,
+  MapPin,
   Radio,
+  Search,
   ShieldCheck,
   Zap,
 } from 'lucide-react';
-import type { ActiveDossier } from '../types/casebook';
+import { api } from '../api/client';
+import type { ActiveDossier, IpOwnershipProfile } from '../types/casebook';
 
 interface NetworkIocStepProps {
   dossier: ActiveDossier;
@@ -29,150 +34,307 @@ function friendlyVerdict(v: string) {
   return { label: 'Unlisted (Unknown)', cls: '' };
 }
 
+function riskPillForHosting(risk: IpOwnershipProfile['hosting_risk']) {
+  if (risk === 'high_risk_hosting') return 'pill-danger';
+  if (risk === 'rented_cloud_vps') return 'pill-warn';
+  if (risk === 'trusted_provider') return 'pill-safe';
+  if (risk === 'shared_cloud' || risk === 'internal_lan') return 'pill-brand';
+  return '';
+}
+
 export function NetworkAndIocStep({ dossier, onPin, onNotify }: NetworkIocStepProps) {
   const { network, iocs } = dossier;
+  const [ipQuery, setIpQuery] = useState('203.0.113.88');
+  const [lookupResult, setLookupResult] = useState<IpOwnershipProfile | null>(null);
+
+  const runIpLookup = async (targetIp: string) => {
+    try {
+      const profile = await api.lookupIp(targetIp);
+      setLookupResult(profile);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Invalid IP address');
+    }
+  };
 
   return (
-    <div className="two-col-stage">
-      {/* Left: Plain-English Network & DNS Behavior */}
-      <section className="story-card" aria-label="Network & DNS Activity">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <Radio size={18} color="var(--brand)" />
-          <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Internet &amp; DNS Connections</h2>
-        </div>
-
-        {network.beacons.length === 0 && network.dns_analysis.length === 0 ? (
-          <div className="soft-box" style={{ background: 'var(--safe-soft)' }}>
-            <strong style={{ color: 'var(--safe)' }}>No External Network Traffic</strong>
-            <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
-              No outbound callbacks or suspicious DNS lookups occurred during this case.
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="two-col-stage">
+        {/* Left: Plain-English Network, DNS & IP Ownership */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <section className="story-card" aria-label="Network & DNS Activity">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+              <Radio size={18} color="var(--brand)" />
+              <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Internet &amp; DNS Connections</h2>
             </div>
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gap: 10 }}>
-            {network.beacons.map((b, i) => (
-              <div
-                key={i}
-                className="soft-box"
-                style={{
-                  background: b.is_periodic_beacon ? 'var(--danger-soft)' : undefined,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className={`pill ${b.is_periodic_beacon ? 'pill-danger' : 'pill-brand'}`}>
-                    {b.is_periodic_beacon
-                      ? 'Automated Heartbeat (C2 Beacon)'
-                      : 'Single Outbound Connection'}
-                  </span>
-                  <span className="pill mono">
-                    {b.callback_count} check-ins
-                  </span>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: '0.91rem' }}>
-                  {b.process_image} → {b.dest_ip.replaceAll('.', '[.]')}:{b.dest_port}
-                </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-                  {b.is_periodic_beacon
-                    ? `Checked in ${b.callback_count} times every ~${b.mean_interval_seconds} seconds (jitter score CV = ${b.jitter_cv}). Steady heartbeat timers strongly indicate remote attacker control.`
-                    : `Connected to port ${b.dest_port} and sent ${b.total_bytes_out} bytes.`}
+
+            {network.beacons.length === 0 && network.dns_analysis.length === 0 ? (
+              <div className="soft-box" style={{ background: 'var(--safe-soft)' }}>
+                <strong style={{ color: 'var(--safe)' }}>No External Network Traffic</strong>
+                <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
+                  No outbound callbacks or suspicious DNS lookups occurred during this case.
                 </div>
               </div>
-            ))}
-
-            {network.dns_analysis.map((d) => (
-              <div
-                key={d.base_domain}
-                className="soft-box"
-                style={{
-                  background: d.is_tunnel_or_dga ? 'var(--danger-soft)' : undefined,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className={`pill ${d.is_tunnel_or_dga ? 'pill-danger' : 'pill-safe'}`}>
-                    {d.is_tunnel_or_dga
-                      ? 'Hidden Data Leak Over DNS'
-                      : 'Normal Domain Lookup'}
-                  </span>
-                  <span className="pill mono">Entropy: {d.max_entropy} bits/char</span>
-                </div>
-                <div style={{ fontWeight: 700, fontSize: '0.91rem' }}>
-                  {d.base_domain.replaceAll('.', '[.]')}
-                </div>
-                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
-                  {d.is_tunnel_or_dga
-                    ? `Sent ${d.query_count} lookups packed with random-looking encoded text — a common trick for sneaking stolen data past firewalls.`
-                    : `Standard domain name resolution (${d.query_count} lookup).`}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Right: Safe-to-Copy Defanged Indicators */}
-      <section className="story-card" aria-label="Safe-to-Copy Indicators">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Globe size={18} color="var(--brand)" />
-            <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Safe-to-Copy Indicators (IOCs)</h2>
-          </div>
-          <span className="pill">{iocs.length} found</span>
-        </div>
-        <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--muted)' }}>
-          All links and addresses are automatically defanged (<code className="mono">[.]</code>,{' '}
-          <code className="mono">hxxps://</code>) so they can’t be clicked by mistake.
-        </p>
-
-        <div style={{ display: 'grid', gap: 9 }}>
-          {iocs.map((ioc) => {
-            const v = friendlyVerdict(ioc.verdict);
-            return (
-              <div key={`${ioc.ioc_type}-${ioc.raw_value}`} className="soft-box">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span className={`pill ${v.cls}`}>{v.label}</span>
-                    <span className="pill mono">{ioc.ioc_type}</span>
+            ) : (
+              <div style={{ display: 'grid', gap: 10 }}>
+                {network.beacons.map((b, i) => (
+                  <div
+                    key={i}
+                    className="soft-box"
+                    style={{
+                      background: b.is_periodic_beacon ? 'var(--danger-soft)' : undefined,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span className={`pill ${b.is_periodic_beacon ? 'pill-danger' : 'pill-brand'}`}>
+                        {b.is_periodic_beacon
+                          ? 'Automated Heartbeat (C2 Beacon)'
+                          : 'Single Outbound Connection'}
+                      </span>
+                      <span className="pill mono">{b.callback_count} check-ins</span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: '0.91rem' }}>
+                      {b.process_image} → {b.dest_ip.replaceAll('.', '[.]')}:{b.dest_port}
+                    </div>
+                    {b.ip_profile && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <span className={`pill ${riskPillForHosting(b.ip_profile.hosting_risk)}`}>
+                          <Building2 size={12} /> Owner: {b.ip_profile.owner_org}
+                        </span>
+                        <span className="pill">
+                          <MapPin size={12} /> {b.ip_profile.city}, {b.ip_profile.country_code} ·{' '}
+                          {b.ip_profile.asn}
+                        </span>
+                      </div>
+                    )}
+                    <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                      {b.is_periodic_beacon
+                        ? `Checked in ${b.callback_count} times every ~${b.mean_interval_seconds} seconds (jitter score CV = ${b.jitter_cv}). Steady heartbeat timers strongly indicate remote attacker control.`
+                        : `Connected to port ${b.dest_port} and sent ${b.total_bytes_out} bytes.`}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{ padding: '4px 10px', fontSize: '0.76rem' }}
-                      onClick={() => {
-                        void navigator.clipboard.writeText(ioc.defanged_value);
-                        onNotify(`Copied safe indicator: ${ioc.defanged_value}`);
+                ))}
+
+                {network.dns_analysis.map((d) => (
+                  <div
+                    key={d.base_domain}
+                    className="soft-box"
+                    style={{
+                      background: d.is_tunnel_or_dga ? 'var(--danger-soft)' : undefined,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span className={`pill ${d.is_tunnel_or_dga ? 'pill-danger' : 'pill-safe'}`}>
+                        {d.is_tunnel_or_dga
+                          ? 'Hidden Data Leak Over DNS'
+                          : 'Normal Domain Lookup'}
+                      </span>
+                      <span className="pill mono">Entropy: {d.max_entropy} bits/char</span>
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: '0.91rem' }}>
+                      {d.base_domain.replaceAll('.', '[.]')}
+                    </div>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                      {d.is_tunnel_or_dga
+                        ? `Sent ${d.query_count} lookups packed with random-looking encoded text — a common trick for sneaking stolen data past firewalls.`
+                        : `Standard domain name resolution (${d.query_count} lookup).`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Interactive On-Demand IP Owner & ASN Lookup Card */}
+          <section className="story-card" aria-label="Quick IP Owner and WHOIS Lookup">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <Building2 size={18} color="var(--brand)" />
+              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Quick IP Owner &amp; Network Lookup</h2>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: 'var(--muted)' }}>
+              Check who owns any IP address (WHOIS organization, ASN, CIDR block, country, and
+              hosting type). Accepts normal or defanged (<code className="mono">[.]</code>) IPs.
+            </p>
+
+            <form
+              style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runIpLookup(ipQuery);
+              }}
+            >
+              <input
+                className="input mono"
+                style={{ flex: 1 }}
+                value={ipQuery}
+                onChange={(e) => setIpQuery(e.target.value)}
+                placeholder="Enter IP (e.g. 198.51.100.42, 52.14.88.10, 8.8.8.8)"
+                aria-label="IP address to inspect"
+              />
+              <button type="submit" className="btn btn-primary">
+                <Search size={14} /> Check Owner
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: lookupResult ? 12 : 0 }}>
+              {['198.51.100.42', '203.0.113.88', '167.89.101.45', '52.14.88.10', '8.8.8.8'].map(
+                (sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    className="btn mono"
+                    style={{ padding: '3px 9px', fontSize: '0.74rem' }}
+                    onClick={() => {
+                      setIpQuery(sample);
+                      void runIpLookup(sample);
+                    }}
+                  >
+                    {sample}
+                  </button>
+                ),
+              )}
+            </div>
+
+            {lookupResult && (
+              <div className="soft-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong style={{ fontSize: '0.95rem' }}>{lookupResult.owner_org}</strong>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                      {lookupResult.isp}
+                    </div>
+                  </div>
+                  <span className={`pill ${riskPillForHosting(lookupResult.hosting_risk)}`}>
+                    {lookupResult.infra_type}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="pill mono">{lookupResult.defanged_ip}</span>
+                  <span className="pill mono">
+                    {lookupResult.asn} · {lookupResult.cidr_block} ({lookupResult.rir})
+                  </span>
+                  <span className="pill">
+                    <MapPin size={12} /> {lookupResult.city}, {lookupResult.country}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '0.83rem', color: 'var(--muted)' }}>
+                  <strong>Analyst Takeaway:</strong> {lookupResult.analyst_insight}
+                </div>
+
+                <details className="tech-disclosure">
+                  <summary>Show Reverse DNS (PTR) &amp; Network Abuse Contact</summary>
+                  <div className="mono" style={{ fontSize: '0.75rem', display: 'grid', gap: 3 }}>
+                    <div>PTR Record: {lookupResult.ptr_record}</div>
+                    <div>Abuse Contact: {lookupResult.abuse_contact}</div>
+                  </div>
+                </details>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Right: Safe-to-Copy Defanged Indicators with IP Ownership Insight */}
+        <section className="story-card" aria-label="Safe-to-Copy Indicators">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Globe size={18} color="var(--brand)" />
+              <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Safe-to-Copy Indicators (IOCs)</h2>
+            </div>
+            <span className="pill">{iocs.length} found</span>
+          </div>
+          <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--muted)' }}>
+            All links and addresses are automatically defanged (<code className="mono">[.]</code>,{' '}
+            <code className="mono">hxxps://</code>) and enriched with owner &amp; threat context.
+          </p>
+
+          <div style={{ display: 'grid', gap: 9 }}>
+            {iocs.map((ioc) => {
+              const v = friendlyVerdict(ioc.verdict);
+              const ipp = ioc.ip_profile;
+              return (
+                <div key={`${ioc.ioc_type}-${ioc.raw_value}`} className="soft-box">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className={`pill ${v.cls}`}>{v.label}</span>
+                      <span className="pill mono">{ioc.ioc_type}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                        onClick={() => {
+                          void navigator.clipboard.writeText(ioc.defanged_value);
+                          onNotify(`Copied safe indicator: ${ioc.defanged_value}`);
+                        }}
+                      >
+                        <Copy size={12} /> Copy
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        style={{ padding: '4px 9px', fontSize: '0.76rem' }}
+                        onClick={() =>
+                          void onPin({
+                            artifact_type: 'ioc',
+                            label: `${ioc.ioc_type.toUpperCase()}: ${ioc.defanged_value}`,
+                            content_excerpt: ipp
+                              ? `${ioc.defanged_value} | Owner: ${ipp.owner_org} (${ipp.asn}, ${ipp.city}, ${ipp.country_code}) | ${v.label}`
+                              : `${ioc.defanged_value} (${v.label} — ${ioc.threat_family})`,
+                            note: ioc.local_context,
+                          })
+                        }
+                      >
+                        <BookmarkPlus size={13} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mono" style={{ fontSize: '0.83rem', fontWeight: 700 }}>
+                    {ioc.defanged_value}
+                  </div>
+
+                  {ipp && (
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 9,
+                        background: 'var(--surface)',
+                        border: '1px solid var(--border)',
+                        display: 'grid',
+                        gap: 4,
+                        fontSize: '0.8rem',
                       }}
                     >
-                      <Copy size={12} /> Copy
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{ padding: '4px 9px', fontSize: '0.76rem' }}
-                      onClick={() =>
-                        void onPin({
-                          artifact_type: 'ioc',
-                          label: `${ioc.ioc_type.toUpperCase()}: ${ioc.defanged_value}`,
-                          content_excerpt: `${ioc.defanged_value} (${v.label} — ${ioc.threat_family})`,
-                          note: ioc.local_context,
-                        })
-                      }
-                    >
-                      <BookmarkPlus size={13} />
-                    </button>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span>
+                          <Building2
+                            size={13}
+                            color="var(--brand)"
+                            style={{ verticalAlign: 'text-bottom', marginRight: 5 }}
+                          />
+                          <strong>Owner:</strong> {ipp.owner_org}
+                        </span>
+                        <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                          {ipp.asn} · {ipp.city}, {ipp.country_code}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                        {ipp.analyst_insight}
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    {ioc.threat_family} · {ioc.local_context}
                   </div>
                 </div>
-                <div className="mono" style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                  {ioc.defanged_value}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                  {ioc.threat_family} · {ioc.local_context}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              );
+            })}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

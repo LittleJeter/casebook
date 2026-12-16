@@ -4,6 +4,8 @@ import ipaddress
 from typing import Any
 from urllib.parse import urlparse
 
+from app.intel.ip_whois import lookup_ip_ownership
+
 # Deterministic offline Threat-Intel & Passive-DNS catalog.
 # Any indicator NOT in this catalog MUST grade 'unattributed_unknown' (never fabricated!).
 THREAT_INTEL_CATALOG: dict[str, dict[str, Any]] = {
@@ -136,8 +138,24 @@ def _is_private_ip(ip_str: str) -> bool:
         return False
 
 
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
 def _lookup_intel(ioc_type: str, value: str, local_signal: str) -> dict[str, Any]:
     key = value.lower().strip()
+    ip_profile = None
+    if ioc_type == "ipv4":
+        ip_profile = lookup_ip_ownership(value)
+    elif ioc_type == "url":
+        url_host = (urlparse(key).hostname or "").lower()
+        if _is_ip_literal(url_host):
+            ip_profile = lookup_ip_ownership(url_host)
+
     if ioc_type == "url":
         host = (urlparse(key).hostname or "").lower()
         hit = THREAT_INTEL_CATALOG.get(key) or THREAT_INTEL_CATALOG.get(host)
@@ -156,6 +174,7 @@ def _lookup_intel(ioc_type: str, value: str, local_signal: str) -> dict[str, Any
             "first_seen_days": hit["first_seen_days"],
             "intel_source": hit["source"],
             "local_context": local_signal,
+            "ip_profile": ip_profile,
         }
 
     # Invariant #3: Indicators absent from threat-intel feeds NEVER fake attribution!
@@ -166,10 +185,11 @@ def _lookup_intel(ioc_type: str, value: str, local_signal: str) -> dict[str, Any
         "verdict": "unattributed_unknown",
         "confidence": 0,
         "threat_family": "Unattributed (No External Feed Hit)",
-        "asn": "Unindexed",
+        "asn": ip_profile["asn"] if ip_profile else "Unindexed",
         "first_seen_days": None,
         "intel_source": "None — Rely on Local Behavioral Telemetry",
         "local_context": local_signal,
+        "ip_profile": ip_profile,
     }
 
 
@@ -207,7 +227,8 @@ def extract_and_enrich_iocs(
         for lnk in email_data.get("links", []):
             _add("url", lnk["href"], "Embedded HTML anchor href")
             if lnk.get("href_host"):
-                _add("domain", lnk["href_host"], "Embedded HTML link host")
+                h_kind = "ipv4" if _is_ip_literal(lnk["href_host"]) else "domain"
+                _add(h_kind, lnk["href_host"], "Embedded HTML link host")
         for att in email_data.get("attachments", []):
             THREAT_INTEL_CATALOG.setdefault(
                 att["sha256"],
@@ -236,7 +257,8 @@ def extract_and_enrich_iocs(
             _add("url", u, f"Command line ({proc['executable']} PID {proc['pid']})")
             host = (urlparse(u).hostname or "").lower()
             if host:
-                _add("domain", host, f"Script download host ({proc['executable']})")
+                h_kind = "ipv4" if _is_ip_literal(host) else "domain"
+                _add(h_kind, host, f"Script download host ({proc['executable']})")
         for ip in deob.get("extracted_ips", []):
             _add("ipv4", ip, f"Command line IP ({proc['executable']})")
 

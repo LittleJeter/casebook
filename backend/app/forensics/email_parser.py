@@ -9,6 +9,8 @@ from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urlparse
 
+from app.intel.ip_whois import lookup_ip_ownership
+
 PROTECTED_BRAND_DOMAINS = (
     "acme.io",
     "acme-corp.com",
@@ -217,12 +219,20 @@ def parse_eml_artifact(raw_eml: str) -> dict[str, Any]:
         rec_clean = " ".join(str(rec).split())
         m = RECEIVED_FROM_BY_RE.search(rec_clean)
         ip_m = IPV4_IN_HEADER_RE.search(rec_clean)
+        ip_val = ip_m.group(0) if ip_m else None
+        ip_owner = None
+        if ip_val:
+            try:
+                ip_owner = lookup_ip_ownership(ip_val)
+            except ValueError:
+                ip_owner = None
         received_hops.append(
             {
                 "hop": idx,
                 "from_host": m.group(1) if m else "unknown",
                 "by_host": m.group(2) if m else "unknown",
-                "ip": ip_m.group(0) if ip_m else None,
+                "ip": ip_val,
+                "ip_profile": ip_owner,
                 "timestamp": (m.group(3).strip() if m and m.group(3) else ""),
                 "raw": rec_clean,
             }

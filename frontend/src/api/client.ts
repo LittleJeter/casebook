@@ -1,6 +1,7 @@
 import type {
   CaseExportPackage,
   CustodyVerification,
+  IpOwnershipProfile,
   SocRuleItem,
   WorkbenchPayload,
 } from '../types/casebook';
@@ -107,4 +108,6 @@ export const api = {
     ),
   exportCase: (slug: string) =>
     req<CaseExportPackage>(`/cases/${encodeURIComponent(slug)}/export`),
+  lookupIp: (ip: string) =>
+    req<IpOwnershipProfile>(`/intel/ip/${encodeURIComponent(ip.trim())}`),
 };

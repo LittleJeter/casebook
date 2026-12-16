@@ -191,8 +191,12 @@ def build_dfir_postmortem_markdown(dossier: dict[str, Any]) -> str:
         ]
     )
     for ioc in dossier["iocs"]:
+        owner_suffix = ""
+        if ioc.get("ip_profile"):
+            ipp = ioc["ip_profile"]
+            owner_suffix = f" [Owner: {ipp['owner_org']} · {ipp['asn']} · {ipp['city']}, {ipp['country_code']}]"
         lines.append(
-            f"| `{ioc['ioc_type']}` | `{ioc['defanged_value']}` | `{ioc['verdict']}` | {ioc['threat_family']} — {ioc['local_context']} |"
+            f"| `{ioc['ioc_type']}` | `{ioc['defanged_value']}` | `{ioc['verdict']}` | {ioc['threat_family']}{owner_suffix} — {ioc['local_context']} |"
         )
     lines.append("")
 
