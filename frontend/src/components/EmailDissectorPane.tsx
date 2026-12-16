@@ -1,5 +1,13 @@
-import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Link2, Mail, Paperclip, Pin } from 'lucide-react';
+import {
+  AlertCircle,
+  BookmarkPlus,
+  CheckCircle2,
+  ExternalLink,
+  Mail,
+  Paperclip,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import type { EmailDissection } from '../types/casebook';
 
 interface EmailDissectorPaneProps {
@@ -12,189 +20,167 @@ interface EmailDissectorPaneProps {
   }) => Promise<void>;
 }
 
-function authBadgeClass(res: string) {
-  if (res === 'pass') return 'badge-teal';
-  if (res === 'fail') return 'badge-rose';
-  if (res === 'softfail') return 'badge-amber';
-  return '';
+const FRIENDLY_SIGNAL_TITLES: Record<string, string> = {
+  DMARC_FAIL: 'Sender failed email authentication (DMARC)',
+  SPF_ALIGNMENT_ANOMALY: 'Sender server is transitioning SPF alignment',
+  LOOKALIKE_SENDER_DOMAIN: 'Lookalike domain pretending to be a trusted brand',
+  REPLY_TO_DOMAIN_MISMATCH: 'Replies go to a different, unrelated domain',
+  DECEPTIVE_HTML_ANCHOR: 'Clickable link goes somewhere different than what it says',
+  LOOKALIKE_PHISHING_URL: 'Link points to a lookalike website',
+  HIGH_RISK_ATTACHMENT: 'Attachment can run code or macros when opened',
+};
+
+function authPill(label: string, val: string) {
+  const cls =
+    val === 'pass' ? 'pill-safe' : val === 'fail' ? 'pill-danger' : val === 'softfail' ? 'pill-warn' : '';
+  const word =
+    val === 'pass' ? 'Passed' : val === 'fail' ? 'Failed' : val === 'softfail' ? 'Soft-Fail' : 'None';
+  return (
+    <span className={`pill ${cls}`}>
+      {val === 'pass' ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+      {label}: {word}
+    </span>
+  );
 }
 
 export function EmailDissectorPane({ email, onPin }: EmailDissectorPaneProps) {
-  const [showHops, setShowHops] = useState(false);
-
   if (!email.present) {
     return (
-      <section className="forensic-pane" aria-label="Phishing & MIME Dissector">
-        <div className="pane-header">
-          <div>
-            <div className="pane-step-badge">STAGE I · EMAIL &amp; LURE</div>
-            <h2 className="pane-title">RFC 5322 MIME Dissector</h2>
-          </div>
-        </div>
-        <div className="pane-body" style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>
-          No raw `.eml` artifact attached to this endpoint-only case.
-        </div>
-      </section>
+      <div className="story-card">
+        <h2 style={{ margin: '0 0 6px', fontSize: '1.1rem' }}>No Email Attached to This Case</h2>
+        <p style={{ margin: 0, color: 'var(--muted)' }}>
+          This investigation started directly from endpoint activity rather than a reported email.
+          Continue to Step 2 to see what ran on the computer.
+        </p>
+      </div>
     );
   }
 
+  const isClean = email.phishing_signals.length === 0;
+
   return (
-    <section className="forensic-pane" aria-label="Phishing & MIME Dissector">
-      <div className="pane-header">
-        <div>
-          <div className="pane-step-badge">STAGE I · EMAIL &amp; LURE</div>
-          <h2 className="pane-title">RFC 5322 MIME Dissector</h2>
-        </div>
-        <button
-          type="button"
-          className="btn"
-          style={{ padding: '4px 8px', fontSize: '0.71rem' }}
-          onClick={() =>
-            void onPin({
-              artifact_type: 'email_header',
-              label: `Email Header (${email.from_addr})`,
-              content_excerpt: `Subject: ${email.subject} | From: ${email.from_addr} | Reply-To: ${email.reply_to_addr || 'none'} | SPF=${email.authentication.spf} DKIM=${email.authentication.dkim} DMARC=${email.authentication.dmarc}`,
-              note: `Raw .eml SHA-256: ${email.raw_sha256}`,
-            })
-          }
+    <div className="two-col-stage">
+      {/* Left: Familiar, Easy-to-Read Email Preview Card */}
+      <section className="story-card" aria-label="Reported Email Preview">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            marginBottom: 14,
+          }}
         >
-          <Pin size={12} /> Pin Header
-        </button>
-      </div>
-
-      <div className="pane-body">
-        {/* SPF / DKIM / DMARC Seal Strip */}
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className={`badge mono ${authBadgeClass(email.authentication.spf)}`}>
-            SPF: {email.authentication.spf}
-          </span>
-          <span className={`badge mono ${authBadgeClass(email.authentication.dkim)}`}>
-            DKIM: {email.authentication.dkim}
-          </span>
-          <span className={`badge mono ${authBadgeClass(email.authentication.dmarc)}`}>
-            DMARC: {email.authentication.dmarc}
-          </span>
-          {email.lookalike.is_lookalike && (
-            <span className="badge badge-rose">
-              HOMOGLYPH / TYPOSQUAT ({email.lookalike.impersonated_brand})
-            </span>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Mail size={18} color="var(--brand)" />
+            <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Reported Email Message</h2>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              void onPin({
+                artifact_type: 'email_header',
+                label: `Email from ${email.from_addr}`,
+                content_excerpt: `Subject: ${email.subject} | From: ${email.from_addr} | DMARC=${email.authentication.dmarc}`,
+                note: `Raw .eml SHA-256: ${email.raw_sha256}`,
+              })
+            }
+          >
+            <BookmarkPlus size={14} /> Save Email to Evidence
+          </button>
         </div>
 
-        {/* Envelope & Header Card */}
-        <div className="sub-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Mail size={14} color="var(--cobalt)" />
-            <strong style={{ fontSize: '0.84rem' }}>{email.subject}</strong>
-          </div>
-          <div className="mono" style={{ fontSize: '0.73rem', display: 'grid', gap: 3 }}>
+        <div className="soft-box" style={{ gap: 10 }}>
+          <div style={{ fontSize: '1.02rem', fontWeight: 750 }}>{email.subject}</div>
+
+          <div style={{ display: 'grid', gap: 5, fontSize: '0.86rem' }}>
             <div>
-              <span style={{ color: 'var(--muted)' }}>From:</span>{' '}
-              <strong>{email.from_display ? `${email.from_display} ` : ''}</strong>
-              &lt;{email.from_addr}&gt;
+              <span style={{ color: 'var(--muted)' }}>From: </span>
+              <strong>{email.from_display || email.from_addr}</strong>{' '}
+              <span className="mono" style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                &lt;{email.from_addr}&gt;
+              </span>
             </div>
+
             {email.reply_to_addr && (
               <div>
-                <span style={{ color: 'var(--muted)' }}>Reply-To:</span>{' '}
+                <span style={{ color: 'var(--muted)' }}>Reply-To: </span>
                 <span
                   style={{
                     color:
-                      email.reply_to_domain !== email.from_domain ? 'var(--rose)' : 'inherit',
-                    fontWeight: email.reply_to_domain !== email.from_domain ? 700 : 400,
+                      email.reply_to_domain !== email.from_domain ? 'var(--danger)' : 'inherit',
+                    fontWeight: email.reply_to_domain !== email.from_domain ? 700 : 500,
                   }}
                 >
                   {email.reply_to_addr}
                 </span>
               </div>
             )}
-            {email.return_path_addr && (
-              <div>
-                <span style={{ color: 'var(--muted)' }}>Return-Path:</span>{' '}
-                {email.return_path_addr}
-              </div>
-            )}
+
             <div>
-              <span style={{ color: 'var(--muted)' }}>To:</span> {email.to_addr}
+              <span style={{ color: 'var(--muted)' }}>Sent To: </span>
+              <span>{email.to_addr}</span>
             </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: 4,
+              padding: '13px 15px',
+              borderRadius: 10,
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              fontSize: '0.88rem',
+              color: 'var(--text)',
+            }}
+          >
+            {email.body_text || 'No plain-text message body.'}
           </div>
         </div>
 
-        {/* Phishing Anomaly Callouts */}
-        {email.phishing_signals.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {email.phishing_signals.map((sig, i) => (
-              <div
-                key={`${sig.code}-${i}`}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 6,
-                  background:
-                    sig.severity === 'critical' || sig.severity === 'high'
-                      ? 'color-mix(in srgb, var(--rose) 10%, var(--surface-alt))'
-                      : 'color-mix(in srgb, var(--amber) 10%, var(--surface-alt))',
-                  border: `1px solid ${
-                    sig.severity === 'critical' || sig.severity === 'high'
-                      ? 'color-mix(in srgb, var(--rose) 38%, transparent)'
-                      : 'color-mix(in srgb, var(--amber) 38%, transparent)'
-                  }`,
-                  fontSize: '0.76rem',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 750 }}>
-                  <AlertTriangle
-                    size={13}
-                    color={
-                      sig.severity === 'critical' || sig.severity === 'high'
-                        ? 'var(--rose)'
-                        : 'var(--amber)'
-                    }
-                  />
-                  <span className="mono">{sig.code}</span>
-                </div>
-                <div style={{ marginTop: 2, color: 'var(--muted)' }}>{sig.detail}</div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="sub-card" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <CheckCircle2 size={15} color="var(--teal)" />
-            <span style={{ fontSize: '0.77rem', color: 'var(--muted)' }}>
-              Aligned DMARC sender with zero deceptive anchor or attachment anomalies.
-            </span>
-          </div>
-        )}
-
-        {/* HTML Anchor Links */}
+        {/* Links & Attachments presented cleanly */}
         {email.links.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="kpi-lbl">EXTRACTED HTML ANCHOR TARGETS ({email.links.length})</div>
+          <div style={{ marginTop: 16, display: 'grid', gap: 8 }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 750, color: 'var(--muted)' }}>
+              Links Inside This Email ({email.links.length})
+            </div>
             {email.links.map((lnk, idx) => (
-              <div key={idx} className="sub-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className={`badge ${lnk.deceptive_mismatch ? 'badge-rose' : 'badge-teal'}`}>
-                    <Link2 size={11} />{' '}
-                    {lnk.deceptive_mismatch ? 'DECEPTIVE MISMATCH' : 'ALIGNED LINK'}
+              <div key={idx} className="soft-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className={`pill ${lnk.deceptive_mismatch ? 'pill-danger' : 'pill-safe'}`}>
+                    <ExternalLink size={12} />
+                    {lnk.deceptive_mismatch ? 'Misleading Destination' : 'Destination Matches Text'}
                   </span>
                   <button
                     type="button"
                     className="btn"
-                    style={{ padding: '2px 7px', fontSize: '0.68rem' }}
+                    style={{ padding: '4px 10px', fontSize: '0.76rem' }}
                     onClick={() =>
                       void onPin({
                         artifact_type: 'phishing_link',
-                        label: `Anchor Mismatch (${lnk.href_host})`,
-                        content_excerpt: `Visible: ${lnk.display_text} -> Actual href: ${lnk.href}`,
+                        label: `Link to ${lnk.href_host}`,
+                        content_excerpt: `Shown: ${lnk.display_text} -> Actual: ${lnk.href}`,
                       })
                     }
                   >
-                    <Pin size={11} /> Pin
+                    <BookmarkPlus size={13} /> Save
                   </button>
                 </div>
-                <div className="mono" style={{ fontSize: '0.72rem' }}>
-                  <div style={{ color: 'var(--muted)' }}>Visible: {lnk.display_text}</div>
-                  <div style={{ color: lnk.deceptive_mismatch ? 'var(--rose)' : 'var(--cobalt)', fontWeight: 650 }}>
-                    Target: {lnk.href.replace(/^https?:\/\//i, 'hxxps://')}
+                <div style={{ fontSize: '0.83rem' }}>
+                  <div style={{ color: 'var(--muted)' }}>
+                    <strong>What the user sees:</strong> {lnk.display_text}
+                  </div>
+                  <div
+                    style={{
+                      color: lnk.deceptive_mismatch ? 'var(--danger)' : 'var(--safe)',
+                      fontWeight: 650,
+                      marginTop: 2,
+                    }}
+                  >
+                    <strong>Where it really goes (safe text):</strong>{' '}
+                    <span className="mono">{lnk.href.replace(/^https?:\/\//i, 'hxxps://')}</span>
                   </div>
                 </div>
               </div>
@@ -202,83 +188,124 @@ export function EmailDissectorPane({ email, onPin }: EmailDissectorPaneProps) {
           </div>
         )}
 
-        {/* Attachments */}
         {email.attachments.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="kpi-lbl">MIME ATTACHMENTS &amp; SHA-256 ({email.attachments.length})</div>
-            {email.attachments.map((att) => (
-              <div key={att.sha256} className="sub-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <Paperclip size={13} color="var(--violet)" />
-                    <strong className="mono" style={{ fontSize: '0.77rem' }}>
-                      {att.filename}
-                    </strong>
-                    <span
-                      className={`badge ${
-                        att.risk_level === 'high_risk_executable_or_macro'
-                          ? 'badge-rose'
-                          : 'badge-teal'
-                      }`}
+          <div style={{ marginTop: 16, display: 'grid', gap: 8 }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: 750, color: 'var(--muted)' }}>
+              Attached Files ({email.attachments.length})
+            </div>
+            {email.attachments.map((att) => {
+              const risky = att.risk_level === 'high_risk_executable_or_macro';
+              return (
+                <div key={att.sha256} className="soft-box">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Paperclip size={15} color={risky ? 'var(--danger)' : 'var(--brand)'} />
+                      <strong>{att.filename}</strong>
+                      <span className={`pill ${risky ? 'pill-danger' : 'pill-safe'}`}>
+                        {att.double_extension
+                          ? 'Disguised Double Extension'
+                          : risky
+                            ? 'Can Run Macros / Code'
+                            : 'Standard Document'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                      onClick={() =>
+                        void onPin({
+                          artifact_type: 'attachment_hash',
+                          label: `File: ${att.filename}`,
+                          content_excerpt: `${att.filename} SHA-256: ${att.sha256}`,
+                        })
+                      }
                     >
-                      {att.double_extension
-                        ? 'DOUBLE-EXT LURE'
-                        : att.risk_level === 'high_risk_executable_or_macro'
-                          ? 'WEAPONIZED EXT'
-                          : 'STANDARD'}
-                    </span>
+                      <BookmarkPlus size={13} /> Save Hash
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ padding: '2px 7px', fontSize: '0.68rem' }}
-                    onClick={() =>
-                      void onPin({
-                        artifact_type: 'attachment_hash',
-                        label: `Attachment ${att.filename}`,
-                        content_excerpt: `${att.filename} (${att.size_bytes}B) SHA-256: ${att.sha256}`,
-                      })
-                    }
-                  >
-                    <Pin size={11} /> Pin Hash
-                  </button>
+                  <details className="tech-disclosure">
+                    <summary>Show file SHA-256 fingerprint &amp; size</summary>
+                    <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                      SHA-256: {att.sha256} ({att.size_bytes} bytes · {att.content_type})
+                    </div>
+                  </details>
                 </div>
-                <div className="mono" style={{ fontSize: '0.69rem', color: 'var(--muted)' }}>
-                  SHA-256: {att.sha256}
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Right: Plain-English Phishing Verdict & Findings */}
+      <section className="story-card" aria-label="Email Trust & Phishing Findings">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          {isClean ? (
+            <ShieldCheck size={20} color="var(--safe)" />
+          ) : (
+            <ShieldAlert size={20} color="var(--danger)" />
+          )}
+          <h2 style={{ margin: 0, fontSize: '1.06rem' }}>
+            {isClean ? 'Email Looks Legitimate' : 'Why This Email Looks Suspicious'}
+          </h2>
+        </div>
+
+        <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 16 }}>
+          {authPill('SPF', email.authentication.spf)}
+          {authPill('DKIM', email.authentication.dkim)}
+          {authPill('DMARC', email.authentication.dmarc)}
+        </div>
+
+        {isClean ? (
+          <div className="soft-box" style={{ background: 'var(--safe-soft)' }}>
+            <strong style={{ color: 'var(--safe)' }}>Verified Sender &amp; Safe Content</strong>
+            <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
+              The sender passed cryptographic DKIM and DMARC checks, links go directly to the
+              expected vendor domain, and the attached PDF carries no executable macros.
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {email.phishing_signals.map((sig, i) => (
+              <div
+                key={`${sig.code}-${i}`}
+                className="soft-box"
+                style={{
+                  background:
+                    sig.severity === 'critical' || sig.severity === 'high'
+                      ? 'var(--danger-soft)'
+                      : 'var(--warn-soft)',
+                  borderColor:
+                    sig.severity === 'critical' || sig.severity === 'high'
+                      ? 'color-mix(in srgb, var(--danger) 26%, var(--border))'
+                      : 'color-mix(in srgb, var(--warn) 28%, var(--border))',
+                }}
+              >
+                <div style={{ fontWeight: 750, fontSize: '0.9rem' }}>
+                  {FRIENDLY_SIGNAL_TITLES[sig.code] ?? sig.code}
                 </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>{sig.detail}</div>
               </div>
             ))}
           </div>
         )}
 
-        {/* Received Hop Waterfall Toggle */}
         {email.received_hops.length > 0 && (
-          <div>
-            <button
-              type="button"
-              className="btn"
-              style={{ width: '100%', fontSize: '0.73rem' }}
-              onClick={() => setShowHops((v) => !v)}
-            >
-              {showHops ? 'Hide' : 'Inspect'} SMTP Received Hop Waterfall (
-              {email.received_hops.length} hops)
-            </button>
-            {showHops && (
-              <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
-                {email.received_hops.map((h) => (
-                  <div key={h.hop} className="sub-card mono" style={{ fontSize: '0.7rem' }}>
-                    <div>
-                      <strong>HOP #{h.hop}:</strong> {h.from_host} → {h.by_host}{' '}
-                      {h.ip ? `[${h.ip}]` : ''}
-                    </div>
-                    {h.timestamp && <div style={{ color: 'var(--muted)' }}>{h.timestamp}</div>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <details className="tech-disclosure" style={{ marginTop: 16 }}>
+            <summary>
+              Show mail server delivery path ({email.received_hops.length} server hops)
+            </summary>
+            <div style={{ display: 'grid', gap: 6 }}>
+              {email.received_hops.map((h) => (
+                <div key={h.hop} className="code-box" style={{ fontSize: '0.73rem' }}>
+                  <strong>Hop {h.hop}:</strong> {h.from_host} → {h.by_host}{' '}
+                  {h.ip ? `(${h.ip})` : ''}
+                </div>
+              ))}
+            </div>
+          </details>
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Cpu, FileWarning, Pin, ShieldAlert, Terminal } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookmarkPlus,
+  CheckCircle2,
+  ChevronRight,
+  Cpu,
+  Sparkles,
+  Terminal,
+} from 'lucide-react';
 import type { DetectionHit, FlattenedProcess } from '../types/casebook';
 
 interface ProcessLineagePaneProps {
@@ -11,6 +19,30 @@ interface ProcessLineagePaneProps {
     content_excerpt: string;
     note?: string;
   }) => Promise<void>;
+}
+
+function describeProcessInPlainEnglish(proc: FlattenedProcess): string {
+  const exe = proc.executable.toLowerCase();
+  const flags = proc.lineage_flags;
+  if (flags.includes('LSASS_MEMORY_ACCESS')) {
+    return 'Dumped Windows login memory (LSASS) to steal passwords or active session tokens.';
+  }
+  if (proc.deobfuscation.was_obfuscated) {
+    return 'Ran a scrambled command using Base64 encoding or extra symbols (^ / `) to hide what it downloads.';
+  }
+  if (flags.includes('SCHEDULED_TASK_PERSISTENCE') || flags.includes('REGISTRY_RUN_PERSISTENCE')) {
+    return 'Created an automatic startup task so the malware keeps running even if the computer restarts.';
+  }
+  if (flags.includes('LOLBIN_EXTERNAL_EGRESS')) {
+    return 'Used a built-in Windows program to connect out to an external server on the internet.';
+  }
+  if (exe === 'winword.exe' || exe === 'outlook.exe' || exe === 'explorer.exe') {
+    return 'Standard user app where the email or attachment was opened.';
+  }
+  if (exe === 'msedge.exe') {
+    return 'Web browser opened when the user clicked the link inside the email.';
+  }
+  return 'Standard program execution recorded on the workstation.';
 }
 
 export function ProcessLineagePane({
@@ -30,113 +62,84 @@ export function ProcessLineagePane({
     processes.find((p) => p.process_guid === selectedGuid) ?? processes[0] ?? null;
 
   return (
-    <section className="forensic-pane" aria-label="Sysmon Process Lineage & Script De-Obfuscator">
-      <div className="pane-header">
-        <div>
-          <div className="pane-step-badge">STAGE II · ENDPOINT EXECUTION</div>
-          <h2 className="pane-title">Sysmon Process-Lineage Tree &amp; De-Obfuscator</h2>
-        </div>
-        <span className="badge badge-cobalt mono">{processes.length} PROCESSES</span>
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <div className="two-col-stage">
+        {/* Left: Friendly Step-by-Step Program Chain */}
+        <section className="story-card" aria-label="Step-by-Step Computer Activity">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Cpu size={18} color="var(--brand)" />
+              <h2 style={{ margin: 0, fontSize: '1.06rem' }}>What Opened What on the PC</h2>
+            </div>
+            <span className="pill pill-brand">{processes.length} steps</span>
+          </div>
+          <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: 'var(--muted)' }}>
+            Click any program below to translate what it did in plain English.
+          </p>
 
-      <div className="pane-body">
-        {/* Hierarchical Indented Process Execution Tree */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {processes.map((proc) => {
-            const deob = proc.deobfuscation;
-            const isSelected = selected?.process_guid === proc.process_guid;
-            const indentPx = Math.min(proc.depth * 16, 64);
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {processes.map((proc, index) => {
+              const deob = proc.deobfuscation;
+              const isSelected = selected?.process_guid === proc.process_guid;
+              const isRisky =
+                deob.was_obfuscated ||
+                proc.lineage_flags.length > 0 ||
+                deob.suspicious_markers.length > 0;
 
-            return (
-              <div
-                key={proc.process_guid}
-                style={{ paddingInlineStart: indentPx, minWidth: 0 }}
-              >
-                <button
-                  type="button"
-                  className="proc-node-btn"
-                  data-selected={isSelected ? 'true' : 'false'}
-                  onClick={() => setSelectedGuid(proc.process_guid)}
+              return (
+                <div
+                  key={proc.process_guid}
+                  style={{ paddingInlineStart: Math.min(proc.depth * 14, 42) }}
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 6,
-                      flexWrap: 'wrap',
-                    }}
+                  <button
+                    type="button"
+                    className="proc-story-btn"
+                    data-selected={isSelected ? 'true' : 'false'}
+                    onClick={() => setSelectedGuid(proc.process_guid)}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span className="mono" style={{ color: 'var(--muted)', fontSize: '0.72rem' }}>
-                        {proc.depth > 0 ? '└─' : '●'}
-                      </span>
-                      <strong className="mono" style={{ fontSize: '0.82rem' }}>
-                        {proc.executable}
-                      </strong>
-                      <span className="badge mono">PID {proc.pid}</span>
-                      {deob.is_lolbin && (
-                        <span className="badge badge-violet mono">
-                          LOLBIN · {deob.lolbin_mitre_id}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                        <span className="pill" style={{ padding: '1px 8px', fontSize: '0.7rem' }}>
+                          #{index + 1}
                         </span>
-                      )}
-                      {deob.was_obfuscated && (
-                        <span className="badge badge-rose">OBFUSCATED</span>
-                      )}
-                      {proc.lineage_flags.includes('LSASS_MEMORY_ACCESS') && (
-                        <span className="badge badge-rose">LSASS DUMP</span>
-                      )}
-                      {(proc.lineage_flags.includes('SCHEDULED_TASK_PERSISTENCE') ||
-                        proc.lineage_flags.includes('REGISTRY_RUN_PERSISTENCE')) && (
-                        <span className="badge badge-amber">PERSISTENCE</span>
-                      )}
+                        <strong style={{ fontSize: '0.92rem' }}>{proc.executable}</strong>
+                        {deob.was_obfuscated && (
+                          <span className="pill pill-danger">Hidden Script</span>
+                        )}
+                        {proc.lineage_flags.includes('LSASS_MEMORY_ACCESS') && (
+                          <span className="pill pill-danger">Password Theft</span>
+                        )}
+                        {(proc.lineage_flags.includes('SCHEDULED_TASK_PERSISTENCE') ||
+                          proc.lineage_flags.includes('REGISTRY_RUN_PERSISTENCE')) && (
+                          <span className="pill pill-warn">Auto-Startup</span>
+                        )}
+                        {!isRisky && <span className="pill pill-safe">Normal App</span>}
+                      </div>
+                      <span style={{ fontSize: '0.79rem', color: 'var(--muted)' }}>
+                        {describeProcessInPlainEnglish(proc)}
+                      </span>
                     </div>
-                    <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
-                      {proc.integrity_level}
-                    </span>
-                  </div>
+                    <ChevronRight size={16} color="var(--muted)" style={{ flexShrink: 0 }} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
-                  <div
-                    className="mono"
-                    style={{
-                      fontSize: '0.71rem',
-                      color: 'var(--muted)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      maxWidth: '100%',
-                    }}
-                  >
-                    {deob.raw_command}
-                  </div>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Selected Process Command & Deterministic De-Obfuscator Console */}
+        {/* Right: Plain-English Command Translator */}
         {selected && (
-          <div className="sub-card" style={{ borderColor: 'var(--border-strong)' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <Terminal size={14} color="var(--cobalt)" />
-                <strong className="mono" style={{ fontSize: '0.8rem' }}>
-                  {selected.executable} (PID {selected.pid}) · {selected.user}
-                </strong>
+          <section className="story-card" aria-label="Selected Program Translator">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Terminal size={18} color="var(--brand)" />
+                <h2 style={{ margin: 0, fontSize: '1.06rem' }}>
+                  Program Details: {selected.executable}
+                </h2>
               </div>
               <button
                 type="button"
                 className="btn"
-                style={{ padding: '3px 8px', fontSize: '0.7rem' }}
                 onClick={() =>
                   void onPin({
                     artifact_type: selected.deobfuscation.decoded_command
@@ -146,134 +149,112 @@ export function ProcessLineagePane({
                     content_excerpt:
                       selected.deobfuscation.decoded_command ??
                       selected.deobfuscation.raw_command,
-                    note: `De-obfuscation steps: ${selected.deobfuscation.deobfuscation_steps.join(', ') || 'none (cleartext)'}`,
                   })
                 }
               >
-                <Pin size={11} /> Pin Process Evidence
+                <BookmarkPlus size={14} /> Save to Evidence
               </button>
             </div>
 
-            <div>
-              <div className="kpi-lbl" style={{ marginBottom: 3 }}>
-                RAW OBSERVED COMMAND LINE
+            <div className="soft-box" style={{ marginBottom: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>What this step means</div>
+              <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
+                {describeProcessInPlainEnglish(selected)}
               </div>
-              <pre className="code-box" style={{ maxHeight: 110 }}>
-                {selected.deobfuscation.raw_command}
-              </pre>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                <span className="pill">User: {selected.user}</span>
+                <span className="pill mono">PID {selected.pid}</span>
+                {selected.deobfuscation.lolbin_mitre_id && (
+                  <span className="pill pill-brand mono">
+                    MITRE {selected.deobfuscation.lolbin_mitre_id}
+                  </span>
+                )}
+              </div>
             </div>
 
-            {selected.deobfuscation.decoded_command && (
-              <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 6,
-                    flexWrap: 'wrap',
-                    marginBottom: 3,
-                  }}
-                >
-                  <span className="kpi-lbl" style={{ color: 'var(--rose)' }}>
-                    DE-OBFUSCATED CLEARTEXT PAYLOAD
-                  </span>
-                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                    {selected.deobfuscation.deobfuscation_steps.map((st) => (
-                      <span key={st} className="badge badge-cobalt mono">
-                        {st}
-                      </span>
-                    ))}
-                  </div>
+            {selected.deobfuscation.decoded_command ? (
+              <div className="soft-box" style={{ background: 'var(--danger-soft)', marginBottom: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 750, color: 'var(--danger)' }}>
+                  <Sparkles size={15} /> Automatically Unscrambled Script
                 </div>
-                <pre
-                  className="code-box"
-                  style={{
-                    borderColor: 'color-mix(in srgb, var(--rose) 45%, transparent)',
-                    maxHeight: 130,
-                  }}
-                >
+                <pre className="code-box" style={{ background: 'var(--surface)' }}>
                   {selected.deobfuscation.decoded_command}
                 </pre>
               </div>
-            )}
-
-            {(selected.files_created.length > 0 ||
-              selected.registry_writes.length > 0 ||
-              selected.process_access.length > 0) && (
-              <div className="mono" style={{ fontSize: '0.71rem', display: 'grid', gap: 3 }}>
-                {selected.files_created.map((f, i) => (
-                  <div key={`f-${i}`}>
-                    <FileWarning size={11} style={{ verticalAlign: 'middle' }} />{' '}
-                    <strong>File Created:</strong> {f.target_filename}
-                  </div>
-                ))}
-                {selected.registry_writes.map((r, i) => (
-                  <div key={`r-${i}`}>
-                    <Cpu size={11} style={{ verticalAlign: 'middle' }} />{' '}
-                    <strong>Registry Set:</strong> {r.target_object} → {r.details}
-                  </div>
-                ))}
-                {selected.process_access.map((pa, i) => (
-                  <div key={`pa-${i}`} style={{ color: 'var(--rose)', fontWeight: 700 }}>
-                    <strong>Sysmon EventID 10 (ProcessAccess):</strong> {pa.target_image} (
-                    {pa.granted_access})
-                  </div>
-                ))}
+            ) : (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: '0.79rem', fontWeight: 700, color: 'var(--muted)', marginBottom: 5 }}>
+                  Command Executed
+                </div>
+                <pre className="code-box">{selected.deobfuscation.raw_command}</pre>
               </div>
             )}
-          </div>
-        )}
 
-        {/* MITRE ATT&CK Detection Hits */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div className="kpi-lbl">
-            TRIGGERED DETECTION-AS-CODE HITS ({detections.filter((d) => !d.suppressed).length} ACTIVE)
-          </div>
+            {selected.deobfuscation.decoded_command && (
+              <details className="tech-disclosure">
+                <summary>Show original scrambled command line</summary>
+                <pre className="code-box" style={{ maxHeight: 120 }}>
+                  {selected.deobfuscation.raw_command}
+                </pre>
+              </details>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* Triggered Detections in Friendly Cards */}
+      <section className="story-card" aria-label="Matched Security Detections">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
           {detections.length === 0 ? (
-            <div className="sub-card" style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>
-              Zero YAML detection rules fired on this case (clean baseline / benign telemetry).
-            </div>
+            <CheckCircle2 size={19} color="var(--safe)" />
           ) : (
-            detections.map((hit) => (
+            <AlertTriangle size={19} color="var(--danger)" />
+          )}
+          <h2 style={{ margin: 0, fontSize: '1.04rem' }}>
+            {detections.length === 0
+              ? 'Zero Security Rules Triggered (Clean Activity)'
+              : `Security Rules Triggered (${detections.filter((d) => !d.suppressed).length} Active)`}
+          </h2>
+        </div>
+
+        {detections.length > 0 && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+              gap: 10,
+            }}
+          >
+            {detections.map((hit) => (
               <div
                 key={hit.rule_id}
-                className="sub-card"
-                style={{ opacity: hit.suppressed ? 0.62 : 1 }}
+                className="soft-box"
+                style={{ opacity: hit.suppressed ? 0.65 : 1 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <ShieldAlert
-                    size={13}
-                    color={hit.suppressed ? 'var(--muted)' : 'var(--rose)'}
-                  />
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                   <span
-                    className={`badge ${
+                    className={`pill ${
                       hit.suppressed
                         ? ''
                         : hit.severity === 'critical'
-                          ? 'badge-rose'
-                          : 'badge-amber'
+                          ? 'pill-danger'
+                          : 'pill-warn'
                     }`}
                   >
-                    {hit.suppressed ? 'TUNED / SUPPRESSED' : hit.severity}
+                    {hit.suppressed ? 'Muted by Tuning' : `${hit.severity} risk`}
                   </span>
-                  <span className="badge mono">{hit.rule_id}</span>
-                  <span className="badge badge-violet mono">{hit.mitre_technique}</span>
+                  <span className="pill pill-brand mono">{hit.mitre_technique}</span>
+                  <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                    {hit.rule_id}
+                  </span>
                 </div>
-                <strong style={{ fontSize: '0.81rem' }}>{hit.rule_name}</strong>
-                <div className="mono" style={{ fontSize: '0.71rem', color: 'var(--muted)' }}>
-                  {hit.evidence}
-                </div>
-                {hit.suppressed_by && (
-                  <div style={{ fontSize: '0.71rem', color: 'var(--teal)' }}>
-                    Suppressed by expiring tuning rule: {hit.suppressed_by}
-                  </div>
-                )}
+                <strong style={{ fontSize: '0.9rem' }}>{hit.rule_name}</strong>
+                <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{hit.evidence}</div>
               </div>
-            ))
-          )}
-        </div>
-      </div>
-    </section>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

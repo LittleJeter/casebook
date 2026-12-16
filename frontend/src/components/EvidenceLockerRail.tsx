@@ -1,7 +1,17 @@
-import { Copy, Link2, Lock, Pin, Radio, ShieldCheck, Zap } from 'lucide-react';
+import {
+  BookmarkPlus,
+  CheckCircle2,
+  Copy,
+  FileText,
+  Globe,
+  Lock,
+  Radio,
+  ShieldCheck,
+  Zap,
+} from 'lucide-react';
 import type { ActiveDossier } from '../types/casebook';
 
-interface EvidenceLockerRailProps {
+interface NetworkIocStepProps {
   dossier: ActiveDossier;
   onPin: (payload: {
     artifact_type: string;
@@ -9,219 +19,390 @@ interface EvidenceLockerRailProps {
     content_excerpt: string;
     note?: string;
   }) => Promise<void>;
-  onContain: (actionType: string, target: string) => Promise<void>;
-  onVerifyCustody: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
-function iocBadgeClass(verdict: string) {
-  if (verdict === 'malicious') return 'badge-rose';
-  if (verdict === 'suspicious') return 'badge-amber';
-  if (verdict === 'benign_known') return 'badge-teal';
-  return 'badge-cobalt';
+function friendlyVerdict(v: string) {
+  if (v === 'malicious') return { label: 'Confirmed Malicious', cls: 'pill-danger' };
+  if (v === 'suspicious') return { label: 'Suspicious', cls: 'pill-warn' };
+  if (v === 'benign_known') return { label: 'Verified Safe Vendor', cls: 'pill-safe' };
+  return { label: 'Unlisted (Unknown)', cls: '' };
 }
 
-export function EvidenceLockerRail({
-  dossier,
-  onPin,
-  onContain,
-  onVerifyCustody,
-  onNotify,
-}: EvidenceLockerRailProps) {
-  const { network, iocs, recommended_playbooks, evidence_locker, custody_status } = dossier;
+export function NetworkAndIocStep({ dossier, onPin, onNotify }: NetworkIocStepProps) {
+  const { network, iocs } = dossier;
 
   return (
-    <section
-      className="forensic-pane"
-      aria-label="Network C2, Defanged IOCs & SHA-256 Chain-of-Custody Locker"
-    >
-      <div className="pane-header">
-        <div>
-          <div className="pane-step-badge">STAGE III · C2, IOCS &amp; CUSTODY</div>
-          <h2 className="pane-title">C2 Telemetry &amp; Evidence Locker</h2>
+    <div className="two-col-stage">
+      {/* Left: Plain-English Network & DNS Behavior */}
+      <section className="story-card" aria-label="Network & DNS Activity">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <Radio size={18} color="var(--brand)" />
+          <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Internet &amp; DNS Connections</h2>
         </div>
-        <button
-          type="button"
-          className="btn"
-          style={{ padding: '4px 8px', fontSize: '0.71rem' }}
-          onClick={() => void onVerifyCustody()}
-        >
-          <Lock size={12} /> Verify SHA-256
-        </button>
-      </div>
 
-      <div className="pane-body">
-        {/* C2 Periodicity & DNS Shannon Entropy */}
-        {(network.beacons.length > 0 || network.dns_analysis.length > 0) && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="kpi-lbl">C2 JITTER (CV = σ/μ) &amp; DNS SHANNON ENTROPY</div>
-            {network.beacons.map((b, idx) => (
-              <div key={idx} className="sub-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className={`badge ${b.is_periodic_beacon ? 'badge-rose' : ''}`}>
-                    <Radio size={11} />{' '}
-                    {b.is_periodic_beacon ? 'PERIODIC C2 BEACON' : 'OUTBOUND EGRESS'}
+        {network.beacons.length === 0 && network.dns_analysis.length === 0 ? (
+          <div className="soft-box" style={{ background: 'var(--safe-soft)' }}>
+            <strong style={{ color: 'var(--safe)' }}>No External Network Traffic</strong>
+            <div style={{ fontSize: '0.86rem', color: 'var(--muted)' }}>
+              No outbound callbacks or suspicious DNS lookups occurred during this case.
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {network.beacons.map((b, i) => (
+              <div
+                key={i}
+                className="soft-box"
+                style={{
+                  background: b.is_periodic_beacon ? 'var(--danger-soft)' : undefined,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className={`pill ${b.is_periodic_beacon ? 'pill-danger' : 'pill-brand'}`}>
+                    {b.is_periodic_beacon
+                      ? 'Automated Heartbeat (C2 Beacon)'
+                      : 'Single Outbound Connection'}
                   </span>
-                  <span className="mono tabular" style={{ fontSize: '0.71rem', fontWeight: 700 }}>
-                    CV = {b.jitter_cv}
+                  <span className="pill mono">
+                    {b.callback_count} check-ins
                   </span>
                 </div>
-                <div className="mono" style={{ fontSize: '0.73rem' }}>
-                  <strong>{b.process_image}</strong> → {b.dest_ip.replaceAll('.', '[.]')}:
-                  {b.dest_port} ({b.callback_count}x @ {b.mean_interval_seconds}s mean)
+                <div style={{ fontWeight: 700, fontSize: '0.91rem' }}>
+                  {b.process_image} → {b.dest_ip.replaceAll('.', '[.]')}:{b.dest_port}
+                </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  {b.is_periodic_beacon
+                    ? `Checked in ${b.callback_count} times every ~${b.mean_interval_seconds} seconds (jitter score CV = ${b.jitter_cv}). Steady heartbeat timers strongly indicate remote attacker control.`
+                    : `Connected to port ${b.dest_port} and sent ${b.total_bytes_out} bytes.`}
                 </div>
               </div>
             ))}
 
             {network.dns_analysis.map((d) => (
-              <div key={d.base_domain} className="sub-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className={`badge ${d.is_tunnel_or_dga ? 'badge-rose' : 'badge-teal'}`}>
-                    {d.is_tunnel_or_dga ? 'DNS TUNNEL / EXFIL' : 'STANDARD DNS'}
+              <div
+                key={d.base_domain}
+                className="soft-box"
+                style={{
+                  background: d.is_tunnel_or_dga ? 'var(--danger-soft)' : undefined,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className={`pill ${d.is_tunnel_or_dga ? 'pill-danger' : 'pill-safe'}`}>
+                    {d.is_tunnel_or_dga
+                      ? 'Hidden Data Leak Over DNS'
+                      : 'Normal Domain Lookup'}
                   </span>
-                  <span className="mono tabular" style={{ fontSize: '0.71rem', fontWeight: 700 }}>
-                    H = {d.max_entropy} bits/char
-                  </span>
+                  <span className="pill mono">Entropy: {d.max_entropy} bits/char</span>
                 </div>
-                <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>
-                  {d.base_domain.replaceAll('.', '[.]')} ({d.query_count} queries)
+                <div style={{ fontWeight: 700, fontSize: '0.91rem' }}>
+                  {d.base_domain.replaceAll('.', '[.]')}
+                </div>
+                <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>
+                  {d.is_tunnel_or_dga
+                    ? `Sent ${d.query_count} lookups packed with random-looking encoded text — a common trick for sneaking stolen data past firewalls.`
+                    : `Standard domain name resolution (${d.query_count} lookup).`}
                 </div>
               </div>
             ))}
           </div>
         )}
+      </section>
 
-        {/* Recommended Containment Playbooks */}
-        {recommended_playbooks.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="kpi-lbl">RECOMMENDED CONTAINMENT PLAYBOOKS</div>
+      {/* Right: Safe-to-Copy Defanged Indicators */}
+      <section className="story-card" aria-label="Safe-to-Copy Indicators">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Globe size={18} color="var(--brand)" />
+            <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Safe-to-Copy Indicators (IOCs)</h2>
+          </div>
+          <span className="pill">{iocs.length} found</span>
+        </div>
+        <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--muted)' }}>
+          All links and addresses are automatically defanged (<code className="mono">[.]</code>,{' '}
+          <code className="mono">hxxps://</code>) so they can’t be clicked by mistake.
+        </p>
+
+        <div style={{ display: 'grid', gap: 9 }}>
+          {iocs.map((ioc) => {
+            const v = friendlyVerdict(ioc.verdict);
+            return (
+              <div key={`${ioc.ioc_type}-${ioc.raw_value}`} className="soft-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className={`pill ${v.cls}`}>{v.label}</span>
+                    <span className="pill mono">{ioc.ioc_type}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                      onClick={() => {
+                        void navigator.clipboard.writeText(ioc.defanged_value);
+                        onNotify(`Copied safe indicator: ${ioc.defanged_value}`);
+                      }}
+                    >
+                      <Copy size={12} /> Copy
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: '4px 9px', fontSize: '0.76rem' }}
+                      onClick={() =>
+                        void onPin({
+                          artifact_type: 'ioc',
+                          label: `${ioc.ioc_type.toUpperCase()}: ${ioc.defanged_value}`,
+                          content_excerpt: `${ioc.defanged_value} (${v.label} — ${ioc.threat_family})`,
+                          note: ioc.local_context,
+                        })
+                      }
+                    >
+                      <BookmarkPlus size={13} />
+                    </button>
+                  </div>
+                </div>
+                <div className="mono" style={{ fontSize: '0.82rem', fontWeight: 700 }}>
+                  {ioc.defanged_value}
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                  {ioc.threat_family} · {ioc.local_context}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+interface ResponseAndSignoffStepProps {
+  dossier: ActiveDossier;
+  notesDraft: string;
+  onNotesChange: (v: string) => void;
+  onSaveDisposition: (payload: {
+    status?: string;
+    disposition?: string;
+    analyst_notes?: string;
+  }) => Promise<void>;
+  onContain: (actionType: string, target: string) => Promise<void>;
+  onVerifyCustody: () => Promise<void>;
+  onOpenExport: () => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+export function ResponseAndSignoffStep({
+  dossier,
+  notesDraft,
+  onNotesChange,
+  onSaveDisposition,
+  onContain,
+  onVerifyCustody,
+  onOpenExport,
+  onNotify,
+}: ResponseAndSignoffStepProps) {
+  const { recommended_playbooks, evidence_locker, custody_status } = dossier;
+
+  return (
+    <div className="two-col-stage">
+      {/* Left: Friendly Recommended Response & Case Sign-Off */}
+      <section className="story-card" aria-label="Recommended Response & Case Sign-Off">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <Zap size={18} color="var(--brand)" />
+          <h2 style={{ margin: 0, fontSize: '1.06rem' }}>1. Recommended Response Actions</h2>
+        </div>
+
+        {recommended_playbooks.length === 0 ? (
+          <div className="soft-box" style={{ background: 'var(--safe-soft)', marginBottom: 18 }}>
+            <strong style={{ color: 'var(--safe)' }}>No Containment Needed</strong>
+            <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+              This case appears benign — you can mark it as a Safe / False Positive below.
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 10, marginBottom: 20 }}>
             {recommended_playbooks.map((pb) => {
               const alreadyRun = dossier.response_actions.some(
                 (a) => a.action_type === pb.action_type && a.target === pb.target,
               );
               return (
-                <div key={`${pb.action_type}-${pb.target}`} className="sub-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: '0.78rem' }}>{pb.label}</strong>
-                    <div style={{ display: 'flex', gap: 5 }}>
+                <div key={`${pb.action_type}-${pb.target}`} className="soft-box">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <strong>{pb.label}</strong>
+                    <button
+                      type="button"
+                      className={`btn ${alreadyRun ? '' : 'btn-danger'}`}
+                      disabled={alreadyRun}
+                      onClick={() => void onContain(pb.action_type, pb.target)}
+                    >
+                      {alreadyRun ? (
+                        <>
+                          <CheckCircle2 size={14} /> Action Completed
+                        </>
+                      ) : (
+                        <>
+                          <Zap size={14} /> Run Containment
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <details className="tech-disclosure">
+                    <summary>Show generated security CLI command</summary>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <pre className="code-box">{pb.cli_preview}</pre>
                       <button
                         type="button"
                         className="btn"
-                        style={{ padding: '3px 7px', fontSize: '0.69rem' }}
+                        style={{ alignSelf: 'flex-start', padding: '4px 10px', fontSize: '0.75rem' }}
                         onClick={() => {
                           void navigator.clipboard.writeText(pb.cli_preview);
-                          onNotify('Copied containment CLI command');
+                          onNotify('Copied CLI command');
                         }}
                       >
-                        <Copy size={11} /> CLI
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn ${alreadyRun ? '' : 'btn-rose'}`}
-                        style={{ padding: '3px 8px', fontSize: '0.69rem' }}
-                        disabled={alreadyRun}
-                        onClick={() => void onContain(pb.action_type, pb.target)}
-                      >
-                        <Zap size={11} /> {alreadyRun ? 'Executed' : 'Contain'}
+                        <Copy size={12} /> Copy Command
                       </button>
                     </div>
-                  </div>
-                  <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
-                    {pb.cli_preview}
-                  </div>
+                  </details>
                 </div>
               );
             })}
           </div>
         )}
 
-        {/* Defanged IOCs & Threat Intel */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div className="kpi-lbl">DEFANGED IOCS &amp; THREAT INTEL ({iocs.length})</div>
-          {iocs.map((ioc) => (
-            <div key={`${ioc.ioc_type}-${ioc.raw_value}`} className="sub-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span className="badge mono">{ioc.ioc_type}</span>
-                  <span className={`badge ${iocBadgeClass(ioc.verdict)}`}>
-                    {ioc.verdict.replaceAll('_', ' ')}
-                    {ioc.confidence > 0 ? ` · ${ioc.confidence}%` : ''}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ padding: '2px 6px', fontSize: '0.68rem' }}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(ioc.defanged_value);
-                      onNotify(`Copied defanged IOC: ${ioc.defanged_value}`);
-                    }}
-                  >
-                    <Copy size={10} /> Copy
-                  </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ padding: '2px 6px', fontSize: '0.68rem' }}
-                    onClick={() =>
-                      void onPin({
-                        artifact_type: 'ioc',
-                        label: `${ioc.ioc_type.toUpperCase()} ${ioc.defanged_value}`,
-                        content_excerpt: `${ioc.defanged_value} | ${ioc.verdict} (${ioc.threat_family})`,
-                        note: ioc.local_context,
-                      })
-                    }
-                  >
-                    <Pin size={10} />
-                  </button>
-                </div>
-              </div>
-              <div className="mono" style={{ fontSize: '0.73rem', fontWeight: 700 }}>
-                {ioc.defanged_value}
-              </div>
-              <div style={{ fontSize: '0.71rem', color: 'var(--muted)' }}>
-                {ioc.threat_family} · {ioc.local_context}
-              </div>
-            </div>
-          ))}
-        </div>
+        <h2 style={{ margin: '0 0 10px', fontSize: '1.04rem' }}>2. Final Analyst Sign-Off</h2>
+        <div className="soft-box" style={{ gap: 12 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+              gap: 10,
+            }}
+          >
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--muted)' }}>
+                Investigation Conclusion
+              </span>
+              <select
+                className="select"
+                value={dossier.case.disposition}
+                onChange={(e) => void onSaveDisposition({ disposition: e.target.value })}
+              >
+                <option value="undetermined">Still Investigating (Undetermined)</option>
+                <option value="true_positive_contained">Confirmed Attack — Contained</option>
+                <option value="true_positive_escalated">Confirmed Attack — Escalated</option>
+                <option value="benign_true_positive">Authorized Activity (Safe)</option>
+                <option value="false_positive_tuned">False Alarm — Rule Tuned</option>
+              </select>
+            </label>
 
-        {/* SHA-256 Chain-of-Custody Evidence Locker */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span className="kpi-lbl">SHA-256 CHAIN-OF-CUSTODY LOCKER</span>
-            <span className={`badge ${custody_status.valid ? 'badge-teal' : 'badge-rose'}`}>
-              <Link2 size={10} />{' '}
-              {custody_status.valid
-                ? `INTACT · ${custody_status.entry_count} BLOCKS`
-                : `TAMPERED (#${custody_status.broken_at_seq})`}
-            </span>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--muted)' }}>
+                Case Status
+              </span>
+              <select
+                className="select"
+                value={dossier.case.status}
+                onChange={(e) => void onSaveDisposition({ status: e.target.value })}
+              >
+                <option value="open">Open</option>
+                <option value="investigating">In Progress</option>
+                <option value="contained">Contained</option>
+                <option value="closed">Closed</option>
+              </select>
+            </label>
           </div>
 
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--muted)' }}>
+              Analyst Summary Notes
+            </span>
+            <textarea
+              className="textarea"
+              rows={3}
+              placeholder="Write a brief summary of what happened and what actions you took…"
+              value={notesDraft}
+              onChange={(e) => onNotesChange(e.target.value)}
+            />
+          </label>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={notesDraft === dossier.case.analyst_notes}
+              onClick={() => void onSaveDisposition({ analyst_notes: notesDraft })}
+            >
+              Save Case Notes
+            </button>
+            <button type="button" className="btn" onClick={() => void onOpenExport()}>
+              <FileText size={14} /> Export Post-Mortem &amp; STIX 2.1
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Right: Saved Evidence Locker */}
+      <section className="story-card" aria-label="Saved Evidence Locker">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={19} color="var(--safe)" />
+            <h2 style={{ margin: 0, fontSize: '1.06rem' }}>Saved Evidence Locker</h2>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            style={{ padding: '5px 11px', fontSize: '0.78rem' }}
+            onClick={() => void onVerifyCustody()}
+          >
+            <Lock size={13} /> Verify SHA-256 Chain
+          </button>
+        </div>
+
+        <p style={{ margin: '0 0 14px', fontSize: '0.84rem', color: 'var(--muted)' }}>
+          Every saved clue is sealed with a cryptographic SHA-256 chain so you can prove evidence
+          was never altered.
+        </p>
+
+        <div style={{ marginBottom: 12 }}>
+          <span className={`pill ${custody_status.valid ? 'pill-safe' : 'pill-danger'}`}>
+            {custody_status.valid
+              ? `Tamper-Proof Chain Verified (${custody_status.entry_count} items)`
+              : `Tamper Warning at Item #${custody_status.broken_at_seq}`}
+          </span>
+        </div>
+
+        <div style={{ display: 'grid', gap: 9 }}>
           {evidence_locker.length === 0 ? (
-            <div className="sub-card" style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>
-              No pinned artifacts yet — click Pin on any header, process, or IOC to seal it into
-              the SHA-256 chain of custody.
+            <div className="soft-box" style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+              No clues saved yet. Click <strong>Save to Evidence</strong> on any email, program,
+              or indicator in Steps 1–3.
             </div>
           ) : (
             evidence_locker.map((blk) => (
-              <div key={blk.seq} className="sub-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span className="badge badge-cobalt mono">
-                    BLOCK #{blk.seq} · {blk.artifact_type}
-                  </span>
-                  <ShieldCheck size={13} color="var(--teal)" />
+              <div key={blk.seq} className="soft-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <strong>
+                    #{blk.seq} · {blk.label}
+                  </strong>
+                  <span className="pill">{blk.artifact_type.replaceAll('_', ' ')}</span>
                 </div>
-                <strong style={{ fontSize: '0.77rem' }}>{blk.label}</strong>
-                <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
-                  CHAIN #{blk.chain_hash.slice(0, 18)}…
-                </div>
+                {blk.note && (
+                  <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{blk.note}</div>
+                )}
+                <details className="tech-disclosure">
+                  <summary>Show artifact &amp; SHA-256 custody hash</summary>
+                  <div className="mono" style={{ fontSize: '0.73rem', display: 'grid', gap: 4 }}>
+                    <div>{blk.content_excerpt}</div>
+                    <div style={{ color: 'var(--muted)' }}>Chain: {blk.chain_hash}</div>
+                  </div>
+                </details>
               </div>
             ))
           )}
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

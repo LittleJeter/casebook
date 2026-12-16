@@ -1,20 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpenCheck,
+  CheckCircle2,
   Copy,
   Download,
   FilePlus2,
   FileText,
-  FolderOpen,
   Moon,
   RotateCcw,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Sliders,
   Sun,
+  User,
   X,
 } from 'lucide-react';
 import { api } from './api/client';
 import { EmailDissectorPane } from './components/EmailDissectorPane';
-import { EvidenceLockerRail } from './components/EvidenceLockerRail';
+import {
+  NetworkAndIocStep,
+  ResponseAndSignoffStep,
+} from './components/EvidenceLockerRail';
 import { ProcessLineagePane } from './components/ProcessLineagePane';
 import { RulesTuningPage } from './pages/RulesTuningPage';
 import type {
@@ -27,6 +36,26 @@ import { handleDialogBackdropClick } from './utils/dialog';
 
 type ViewMode = 'desk' | 'rules';
 type Scheme = 'light' | 'dark';
+type StoryStep = 1 | 2 | 3 | 4;
+
+const FRIENDLY_CASE_LABELS: Record<string, { shortTitle: string; tag: string }> = {
+  macro_spearphish_c2: {
+    shortTitle: 'Payroll Bonus Phishing Email',
+    tag: 'Malware & C2',
+  },
+  aitm_oauth_harvest: {
+    shortTitle: 'Fake Okta Login Link',
+    tag: 'Account Theft',
+  },
+  lnk_dns_tunnel_exfil: {
+    shortTitle: 'Disguised Waybill & Data Leak',
+    tag: 'Password Theft',
+  },
+  benign_vendor_invoice: {
+    shortTitle: 'Normal Vendor Invoice',
+    tag: 'Safe Example',
+  },
+};
 
 function readScheme(): Scheme {
   try {
@@ -48,6 +77,7 @@ function applyScheme(next: Scheme) {
 
 export function App() {
   const [view, setView] = useState<ViewMode>('desk');
+  const [step, setStep] = useState<StoryStep>(1);
   const [scheme, setScheme] = useState<Scheme>(() => readScheme());
   const [workbench, setWorkbench] = useState<WorkbenchPayload | null>(null);
   const [rules, setRules] = useState<SocRuleItem[]>([]);
@@ -66,7 +96,7 @@ export function App() {
   const custodyRef = useRef<HTMLDialogElement>(null);
 
   const [ingestOpen, setIngestOpen] = useState(false);
-  const [ingestTitle, setIngestTitle] = useState('Reported Suspicious Payroll Lure');
+  const [ingestTitle, setIngestTitle] = useState('Suspicious HR Direct Deposit Email');
   const [ingestHost, setIngestHost] = useState('WKSTN-HR-021');
   const [ingestUser, setIngestUser] = useState('ACME\\jordan.lee');
   const [ingestEml, setIngestEml] = useState(
@@ -151,419 +181,450 @@ export function App() {
     setCustodyOpen(true);
     notify(
       res.valid
-        ? `SHA-256 Chain of Custody verified (${res.entry_count} blocks intact)`
-        : `Tamper alert at block #${res.broken_at_seq}`,
+        ? `Tamper-proof chain verified (${res.entry_count} items intact)`
+        : `Tamper warning at item #${res.broken_at_seq}`,
     );
   };
+
+  const isCleanCase = (dossier?.kpis.active_detections ?? 0) === 0;
+
+  const stepsMeta: Array<{ num: StoryStep; title: string; subtitle: string }> = [
+    {
+      num: 1,
+      title: 'Check the Email',
+      subtitle:
+        (dossier?.email.phishing_signals.length ?? 0) > 0
+          ? `${dossier?.email.phishing_signals.length} red flags found`
+          : 'Sender verified safe',
+    },
+    {
+      num: 2,
+      title: 'Computer Activity',
+      subtitle:
+        (dossier?.kpis.obfuscated_scripts ?? 0) > 0
+          ? `${dossier?.kpis.obfuscated_scripts} hidden script(s) decoded`
+          : `${dossier?.kpis.process_count ?? 0} programs checked`,
+    },
+    {
+      num: 3,
+      title: 'Network & Safe IOCs',
+      subtitle:
+        (dossier?.kpis.malicious_iocs ?? 0) > 0
+          ? `${dossier?.kpis.malicious_iocs} malicious indicators`
+          : 'No malicious traffic',
+    },
+    {
+      num: 4,
+      title: 'Respond & Sign Off',
+      subtitle: `${dossier?.kpis.pinned_evidence ?? 0} saved clues · ${dossier?.case.status ?? 'open'}`,
+    },
+  ];
 
   const paletteItems = [
     ...(workbench?.cases ?? []).map((c) => ({
       id: `case-${c.slug}`,
       group: 'Case',
-      label: `${c.case_number} · ${c.title}`,
+      label: `${c.case_number} · ${FRIENDLY_CASE_LABELS[c.slug]?.shortTitle ?? c.title}`,
       run: async () => {
         const wb = await api.activateCase(c.slug);
         setWorkbench(wb);
         setNotesDraft(wb.active_dossier.case.analyst_notes);
         setView('desk');
+        setStep(1);
       },
     })),
     {
-      id: 'act-ingest',
-      group: 'Ingest',
-      label: 'Import Raw .eml Phishing Lure or Sysmon JSON Telemetry',
-      run: () => setIngestOpen(true),
+      id: 'step-1',
+      group: 'Step',
+      label: 'Jump to Step 1: Check the Email',
+      run: () => {
+        setView('desk');
+        setStep(1);
+      },
+    },
+    {
+      id: 'step-2',
+      group: 'Step',
+      label: 'Jump to Step 2: Computer Activity & Script Translator',
+      run: () => {
+        setView('desk');
+        setStep(2);
+      },
+    },
+    {
+      id: 'step-3',
+      group: 'Step',
+      label: 'Jump to Step 3: Network & Safe Indicators',
+      run: () => {
+        setView('desk');
+        setStep(3);
+      },
+    },
+    {
+      id: 'step-4',
+      group: 'Step',
+      label: 'Jump to Step 4: Respond & Sign Off',
+      run: () => {
+        setView('desk');
+        setStep(4);
+      },
     },
     {
       id: 'act-export',
       group: 'Export',
-      label: 'Export DFIR Post-Mortem (.md) & STIX 2.1 Indicator Bundle (.json)',
+      label: 'Export Incident Report (.md) & STIX 2.1 Bundle (.json)',
       run: () => void handleOpenExport(),
-    },
-    {
-      id: 'act-custody',
-      group: 'Custody',
-      label: 'Verify SHA-256 Chain-of-Custody Evidence Locker',
-      run: () => void handleVerifyCustody(),
     },
     {
       id: 'nav-rules',
       group: 'Rules',
-      label: 'Open 10 SOC YAML Detection Rules & Expiring False-Positive Tuning',
+      label: 'Open Detection Rules & False-Alarm Muting',
       run: () => setView('rules'),
     },
   ].filter((i) => !paletteQuery || i.label.toLowerCase().includes(paletteQuery.toLowerCase()));
 
   return (
     <>
-      {/* Top Safari / Xcode Document Case-Tab Strip */}
-      <header className="lab-top-chrome">
-        <div className="lab-brand">
-          <span className="lab-brand-mark" />
-          <span>CASEBOOK</span>
-          <span className="mono" style={{ fontSize: '0.68rem', color: 'var(--muted)' }}>
-            DFIR
-          </span>
-        </div>
+      {/* Clean, Friendly Top Navigation Bar */}
+      <header className="friendly-topbar">
+        <div className="friendly-topbar-inner">
+          <div className="brand-cluster">
+            <div className="brand-icon-badge">
+              <BookOpenCheck size={18} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '1.02rem', lineHeight: 1.15 }}>
+                Casebook
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
+                Guided Security Analyst Desk
+              </div>
+            </div>
+          </div>
 
-        <nav className="case-tab-strip" aria-label="Open Investigation Cases">
-          {(workbench?.cases ?? []).map((c) => (
+          <div className="seg-pill-bar" role="group" aria-label="Workspace View">
             <button
-              key={c.slug}
               type="button"
-              className="case-doc-tab"
-              aria-current={c.is_active && view === 'desk' ? 'true' : undefined}
-              onClick={async (e) => {
-                e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-                const wb = await api.activateCase(c.slug);
-                setWorkbench(wb);
-                setNotesDraft(wb.active_dossier.case.analyst_notes);
-                setView('desk');
+              className="seg-pill-item"
+              aria-pressed={view === 'desk'}
+              onClick={() => setView('desk')}
+            >
+              Investigation Guide
+            </button>
+            <button
+              type="button"
+              className="seg-pill-item"
+              aria-pressed={view === 'rules'}
+              onClick={() => setView('rules')}
+            >
+              <Sliders size={14} /> Rules &amp; Alert Tuning
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary" onClick={() => setIngestOpen(true)}>
+              <FilePlus2 size={14} /> Analyze Email / Log
+            </button>
+            <button type="button" className="btn" onClick={() => void handleOpenExport()}>
+              <FileText size={14} /> Export Report
+            </button>
+            <button
+              type="button"
+              className="btn"
+              aria-label="Quick Search"
+              onClick={() => {
+                setPaletteQuery('');
+                setPaletteOpen(true);
               }}
             >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  flexShrink: 0,
-                  background:
-                    c.severity === 'critical'
-                      ? 'var(--rose)'
-                      : c.severity === 'high'
-                        ? 'var(--amber)'
-                        : 'var(--teal)',
-                }}
-              />
-              <span className="mono" style={{ fontWeight: 760, flexShrink: 0 }}>
-                {c.case_number.replace('CASE-2026-', 'C-')}
-              </span>
-              <span className="case-tab-title">{c.title}</span>
+              <Search size={14} /> <span className="mono" style={{ fontSize: '0.75rem' }}>⌘K</span>
             </button>
-          ))}
-        </nav>
-
-        <div className="lab-actions-bar">
-          <button
-            type="button"
-            className={`btn ${view === 'desk' ? 'btn-active-nav' : ''}`}
-            onClick={() => setView('desk')}
-          >
-            <FolderOpen size={13} /> Forensic Desk
-          </button>
-          <button
-            type="button"
-            className={`btn ${view === 'rules' ? 'btn-active-nav' : ''}`}
-            onClick={() => setView('rules')}
-          >
-            <Sliders size={13} /> Rules &amp; Tuning
-          </button>
-          <button type="button" className="btn btn-cobalt" onClick={() => setIngestOpen(true)}>
-            <FilePlus2 size={13} /> Ingest .eml / EDR
-          </button>
-          <button type="button" className="btn" onClick={() => void handleOpenExport()}>
-            <FileText size={13} /> Post-Mortem / STIX
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="Open Quick Jump Palette"
-            onClick={() => {
-              setPaletteQuery('');
-              setPaletteOpen(true);
-            }}
-          >
-            <Search size={13} /> <span className="mono">⌘K</span>
-          </button>
-          <button
-            type="button"
-            className="btn"
-            aria-label="Toggle lab color scheme"
-            onClick={() => setScheme((s) => (s === 'light' ? 'dark' : 'light'))}
-          >
-            {scheme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
-          </button>
+            <button
+              type="button"
+              className="btn"
+              aria-label="Toggle Light or Dark Theme"
+              onClick={() => setScheme((s) => (s === 'light' ? 'dark' : 'light'))}
+            >
+              {scheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
         </div>
       </header>
 
-      {error && (
-        <div style={{ padding: '12px 20px', color: 'var(--rose)', fontWeight: 700 }}>
-          API Error: {error}
-        </div>
-      )}
-
-      {view === 'rules' && workbench && (
-        <RulesTuningPage
-          rules={rules}
-          tuningRules={workbench.tuning_rules}
-          onUpdated={(wb) => setWorkbench(wb)}
-          onRefreshRules={refreshRules}
-          onNotify={notify}
-        />
-      )}
-
-      {view === 'desk' && dossier && (
-        <main>
-          {/* Case Dossier Header Ribbon */}
-          <section className="dossier-ribbon" aria-label="Active Case Summary & Disposition">
-            <div className="dossier-title-row">
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginBottom: 4 }}>
-                  <span className="badge badge-cobalt mono">{dossier.case.case_number}</span>
-                  <span
-                    className={`badge ${
-                      dossier.case.severity === 'critical'
-                        ? 'badge-rose'
-                        : dossier.case.severity === 'high'
-                          ? 'badge-amber'
-                          : 'badge-teal'
-                    }`}
-                  >
-                    {dossier.case.severity} SEVERITY
-                  </span>
-                  <span className="badge mono">
-                    HOST: {dossier.case.host_name} ({dossier.case.host_ip})
-                  </span>
-                  <span className="badge mono">USER: {dossier.case.affected_user}</span>
-                </div>
-                <h1 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 800 }}>
-                  {dossier.case.title}
-                </h1>
-                <div style={{ fontSize: '0.81rem', color: 'var(--muted)', marginTop: 3 }}>
-                  {dossier.case.summary}
-                </div>
-              </div>
-
-              {/* Analyst Disposition & Case Lifecycle Controls */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                  minWidth: 'min(100%, 340px)',
-                }}
-              >
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <select
-                    aria-label="Analyst disposition"
-                    className="select"
-                    value={dossier.case.disposition}
-                    onChange={async (e) => {
-                      try {
-                        const wb = await api.updateDisposition(dossier.case.slug, {
-                          disposition: e.target.value,
-                        });
-                        setWorkbench(wb);
-                        notify(`Disposition updated: ${e.target.value}`);
-                      } catch (err) {
-                        notify(err instanceof Error ? err.message : 'Update rejected');
-                      }
-                    }}
-                  >
-                    <option value="undetermined">Disposition: Undetermined</option>
-                    <option value="true_positive_contained">True Positive — Contained</option>
-                    <option value="true_positive_escalated">True Positive — Escalated</option>
-                    <option value="benign_true_positive">Benign True Positive</option>
-                    <option value="false_positive_tuned">False Positive — Tuned</option>
-                  </select>
-
-                  <select
-                    aria-label="Case status"
-                    className="select"
-                    value={dossier.case.status}
-                    onChange={async (e) => {
-                      try {
-                        const wb = await api.updateDisposition(dossier.case.slug, {
-                          status: e.target.value,
-                        });
-                        setWorkbench(wb);
-                        notify(`Case status: ${e.target.value.toUpperCase()}`);
-                      } catch (err) {
-                        notify(err instanceof Error ? err.message : 'Status transition blocked');
-                      }
-                    }}
-                  >
-                    <option value="open">Status: OPEN</option>
-                    <option value="investigating">Status: INVESTIGATING</option>
-                    <option value="contained">Status: CONTAINED</option>
-                    <option value="closed">Status: CLOSED</option>
-                  </select>
-
-                  <button
-                    type="button"
-                    className="btn"
-                    title="Reset seeded case"
-                    onClick={async () => {
-                      try {
-                        const wb = await api.resetCase(dossier.case.slug);
-                        setWorkbench(wb);
-                        setNotesDraft('');
-                        notify(`Reset ${dossier.case.case_number} to initial evidence state`);
-                      } catch (err) {
-                        notify(err instanceof Error ? err.message : 'Reset unavailable');
-                      }
-                    }}
-                  >
-                    <RotateCcw size={13} /> Reset
-                  </button>
-                </div>
-
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    className="input"
-                    style={{ flex: 1 }}
-                    placeholder="Record analyst DFIR triage & root-cause note…"
-                    aria-label="Analyst DFIR triage notes"
-                    value={notesDraft}
-                    onChange={(e) => setNotesDraft(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={notesDraft === dossier.case.analyst_notes}
-                    onClick={async () => {
-                      const wb = await api.updateDisposition(dossier.case.slug, {
-                        analyst_notes: notesDraft,
-                      });
-                      setWorkbench(wb);
-                      notify('Saved analyst note to case dossier');
-                    }}
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Forensic Metric Strip */}
-            <div className="dossier-kpi-grid">
-              <div className="kpi-tile">
-                <div
-                  className="kpi-num tabular"
-                  style={{
-                    color: dossier.kpis.active_detections > 0 ? 'var(--rose)' : 'var(--teal)',
-                  }}
-                >
-                  {dossier.kpis.active_detections}
-                </div>
-                <div className="kpi-lbl">Active Rule Hits</div>
-              </div>
-              <div className="kpi-tile">
-                <div
-                  className="kpi-num tabular"
-                  style={{
-                    color: dossier.kpis.malicious_iocs > 0 ? 'var(--rose)' : 'var(--teal)',
-                  }}
-                >
-                  {dossier.kpis.malicious_iocs} / {dossier.kpis.total_iocs}
-                </div>
-                <div className="kpi-lbl">Malicious IOCs</div>
-              </div>
-              <div className="kpi-tile">
-                <div className="kpi-num tabular" style={{ color: 'var(--violet)' }}>
-                  {dossier.kpis.obfuscated_scripts}
-                </div>
-                <div className="kpi-lbl">Decoded Scripts</div>
-              </div>
-              <div className="kpi-tile">
-                <div
-                  className="kpi-num tabular"
-                  style={{
-                    color:
-                      dossier.kpis.periodic_beacons + dossier.kpis.high_entropy_dns > 0
-                        ? 'var(--rose)'
-                        : undefined,
-                  }}
-                >
-                  {dossier.kpis.periodic_beacons + dossier.kpis.high_entropy_dns}
-                </div>
-                <div className="kpi-lbl">C2 Beacons / DNS Exfil</div>
-              </div>
-              <div className="kpi-tile">
-                <div className="kpi-num tabular" style={{ color: 'var(--cobalt)' }}>
-                  {dossier.kpis.pinned_evidence}
-                </div>
-                <div className="kpi-lbl">SHA-256 Custody Blocks</div>
-              </div>
-              <div className="kpi-tile">
-                <div className="kpi-num tabular" style={{ color: 'var(--teal)' }}>
-                  {dossier.kpis.containment_actions}
-                </div>
-                <div className="kpi-lbl">Containment Logged</div>
-              </div>
-            </div>
-          </section>
-
-          {/* 3-Pane Forensic Triptych Desk */}
-          <div className="triptych-desk">
-            <EmailDissectorPane
-              email={dossier.email}
-              onPin={async (payload) => {
-                const wb = await api.pinEvidence(dossier.case.slug, payload);
-                setWorkbench(wb);
-                notify(`Sealed '${payload.label}' into SHA-256 Evidence Locker`);
-              }}
-            />
-
-            <ProcessLineagePane
-              processes={dossier.edr.flattened_processes}
-              detections={dossier.detections}
-              onPin={async (payload) => {
-                const wb = await api.pinEvidence(dossier.case.slug, payload);
-                setWorkbench(wb);
-                notify(`Sealed '${payload.label}' into SHA-256 Evidence Locker`);
-              }}
-            />
-
-            <EvidenceLockerRail
-              dossier={dossier}
-              onNotify={notify}
-              onVerifyCustody={handleVerifyCustody}
-              onPin={async (payload) => {
-                const wb = await api.pinEvidence(dossier.case.slug, payload);
-                setWorkbench(wb);
-                notify(`Sealed '${payload.label}' into SHA-256 Evidence Locker`);
-              }}
-              onContain={async (actionType, target) => {
-                const wb = await api.containCase(dossier.case.slug, actionType, target);
-                setWorkbench(wb);
-                notify(`Executed ${actionType} on ${target} (case kept open for disposition)`);
-              }}
-            />
+      <main className="page-canvas">
+        {error && (
+          <div className="story-card" style={{ color: 'var(--danger)', fontWeight: 700 }}>
+            API Error: {error}
           </div>
-        </main>
-      )}
+        )}
 
-      {/* DFIR Post-Mortem Markdown & STIX 2.1 JSON Export Modal */}
+        {view === 'rules' && workbench && (
+          <RulesTuningPage
+            rules={rules}
+            tuningRules={workbench.tuning_rules}
+            onUpdated={(wb) => setWorkbench(wb)}
+            onRefreshRules={refreshRules}
+            onNotify={notify}
+          />
+        )}
+
+        {view === 'desk' && workbench && dossier && (
+          <>
+            {/* 4 Friendly Case Switcher Cards */}
+            <nav aria-label="Choose an Investigation Case">
+              <div style={{ fontSize: '0.79rem', fontWeight: 750, color: 'var(--muted)', marginBottom: 8 }}>
+                SELECT AN INVESTIGATION CASE
+              </div>
+              <div className="case-carousel-grid">
+                {workbench.cases.map((c) => {
+                  const friendly = FRIENDLY_CASE_LABELS[c.slug];
+                  const isSafe = c.severity === 'low';
+                  return (
+                    <button
+                      key={c.slug}
+                      type="button"
+                      className="case-pick-card"
+                      aria-current={c.is_active ? 'true' : undefined}
+                      onClick={async () => {
+                        const wb = await api.activateCase(c.slug);
+                        setWorkbench(wb);
+                        setNotesDraft(wb.active_dossier.case.analyst_notes);
+                        setStep(1);
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, width: '100%' }}>
+                        <span className="mono" style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--muted)' }}>
+                          {c.case_number}
+                        </span>
+                        <span
+                          className={`pill ${
+                            isSafe
+                              ? 'pill-safe'
+                              : c.severity === 'critical'
+                                ? 'pill-danger'
+                                : 'pill-warn'
+                          }`}
+                        >
+                          {friendly?.tag ?? c.severity}
+                        </span>
+                      </div>
+                      <strong style={{ fontSize: '0.95rem' }}>
+                        {friendly?.shortTitle ?? c.title}
+                      </strong>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+                        {c.affected_user.replace('ACME\\', '')} · {c.host_name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+
+            {/* Plain-English Verdict & Story Summary Banner */}
+            <section
+              className={`verdict-banner ${isCleanCase ? 'is-safe' : 'is-danger'}`}
+              aria-label="Case Summary Banner"
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+                  <div style={{ marginTop: 2, flexShrink: 0 }}>
+                    {isCleanCase ? (
+                      <ShieldCheck size={26} color="var(--safe)" />
+                    ) : (
+                      <ShieldAlert size={26} color="var(--danger)" />
+                    )}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 }}>
+                      <span className={`pill ${isCleanCase ? 'pill-safe' : 'pill-danger'}`}>
+                        {isCleanCase ? 'Likely Safe / False Alarm' : `${dossier.case.severity.toUpperCase()} THREAT DETECTED`}
+                      </span>
+                      <span className="pill">
+                        <User size={12} /> {dossier.case.affected_user} · {dossier.case.host_name}
+                      </span>
+                      <span className="pill">Status: {dossier.case.status.toUpperCase()}</span>
+                    </div>
+                    <h1 style={{ margin: '2px 0 6px', fontSize: '1.28rem', fontWeight: 800 }}>
+                      {dossier.case.title}
+                    </h1>
+                    <p style={{ margin: 0, fontSize: '0.91rem', color: 'var(--muted)', maxWidth: '82ch' }}>
+                      {dossier.case.summary}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn"
+                  title="Reset case back to starting state"
+                  onClick={async () => {
+                    try {
+                      const wb = await api.resetCase(dossier.case.slug);
+                      setWorkbench(wb);
+                      setNotesDraft('');
+                      notify('Reset case back to starting state');
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Reset unavailable');
+                    }
+                  }}
+                >
+                  <RotateCcw size={14} /> Reset Case
+                </button>
+              </div>
+            </section>
+
+            {/* 4-Step Guided Investigation Stepper */}
+            <div role="tablist" aria-label="Guided Investigation Steps" className="stepper-bar">
+              {stepsMeta.map((s) => (
+                <button
+                  key={s.num}
+                  type="button"
+                  role="tab"
+                  aria-selected={step === s.num}
+                  className="step-pill-btn"
+                  onClick={() => setStep(s.num)}
+                >
+                  <span className="step-num-circle">{s.num}</span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 750, fontSize: '0.89rem' }}>{s.title}</div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--muted)' }}>{s.subtitle}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Active Guided Step Content (One Spacious, Uncluttered Focus Area at a Time!) */}
+            <div role="tabpanel" aria-label={`Step ${step}`}>
+              {step === 1 && (
+                <EmailDissectorPane
+                  email={dossier.email}
+                  onPin={async (payload) => {
+                    const wb = await api.pinEvidence(dossier.case.slug, payload);
+                    setWorkbench(wb);
+                    notify(`Saved '${payload.label}' to Evidence Locker`);
+                  }}
+                />
+              )}
+
+              {step === 2 && (
+                <ProcessLineagePane
+                  processes={dossier.edr.flattened_processes}
+                  detections={dossier.detections}
+                  onPin={async (payload) => {
+                    const wb = await api.pinEvidence(dossier.case.slug, payload);
+                    setWorkbench(wb);
+                    notify(`Saved '${payload.label}' to Evidence Locker`);
+                  }}
+                />
+              )}
+
+              {step === 3 && (
+                <NetworkAndIocStep
+                  dossier={dossier}
+                  onNotify={notify}
+                  onPin={async (payload) => {
+                    const wb = await api.pinEvidence(dossier.case.slug, payload);
+                    setWorkbench(wb);
+                    notify(`Saved '${payload.label}' to Evidence Locker`);
+                  }}
+                />
+              )}
+
+              {step === 4 && (
+                <ResponseAndSignoffStep
+                  dossier={dossier}
+                  notesDraft={notesDraft}
+                  onNotesChange={setNotesDraft}
+                  onNotify={notify}
+                  onVerifyCustody={handleVerifyCustody}
+                  onOpenExport={handleOpenExport}
+                  onContain={async (actionType, target) => {
+                    const wb = await api.containCase(dossier.case.slug, actionType, target);
+                    setWorkbench(wb);
+                    notify(`Completed ${actionType.replaceAll('_', ' ')} on ${target}`);
+                  }}
+                  onSaveDisposition={async (payload) => {
+                    try {
+                      const wb = await api.updateDisposition(dossier.case.slug, payload);
+                      setWorkbench(wb);
+                      notify('Updated case outcome');
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Choose a conclusion before closing');
+                    }
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Friendly Next / Previous Guided Navigation Footer */}
+            <div className="step-footer-nav">
+              <button
+                type="button"
+                className="btn"
+                disabled={step === 1}
+                onClick={() => setStep((s) => Math.max(1, s - 1) as StoryStep)}
+              >
+                <ArrowLeft size={15} /> Previous Step
+              </button>
+
+              <span style={{ fontSize: '0.82rem', color: 'var(--muted)', fontWeight: 600 }}>
+                Step {step} of 4 · {stepsMeta[step - 1].title}
+              </span>
+
+              {step < 4 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setStep((s) => Math.min(4, s + 1) as StoryStep)}
+                >
+                  Next: {stepsMeta[step].title} <ArrowRight size={15} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleOpenExport()}
+                >
+                  <CheckCircle2 size={15} /> Finish &amp; Export Report
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </main>
+
+      {/* Export Post-Mortem & STIX 2.1 Modal */}
       <dialog
         ref={exportRef}
         className="cb-dialog cb-dialog-wide"
-        aria-label="Export DFIR Post-Mortem and STIX 2.1 Bundle"
+        aria-label="Export Incident Report and STIX 2.1 Bundle"
         onClose={() => setExportOpen(false)}
         onClick={handleDialogBackdropClick}
         {...({ closedby: 'any' } as Record<string, string>)}
       >
-        <div className="pane-header">
+        <div className="dialog-head">
           <div>
-            <strong>DFIR Incident Post-Mortem &amp; STIX 2.1 Threat-Intel Bundle</strong>
-            <div style={{ fontSize: '0.74rem', color: 'var(--muted)' }}>
-              All external URLs, IPs, domains, and emails are RFC-defanged for safe sharing
+            <strong style={{ fontSize: '1.02rem' }}>
+              Incident Post-Mortem &amp; STIX 2.1 Threat-Intel Bundle
+            </strong>
+            <div style={{ fontSize: '0.79rem', color: 'var(--muted)' }}>
+              Ready to attach to tickets — all links and IPs are safely defanged.
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={`btn ${exportMode === 'postmortem' ? 'btn-active-nav' : ''}`}
+              className={`btn ${exportMode === 'postmortem' ? 'btn-soft-active' : ''}`}
               onClick={() => setExportMode('postmortem')}
             >
-              Post-Mortem (.md)
+              Incident Report (.md)
             </button>
             <button
               type="button"
-              className={`btn ${exportMode === 'stix' ? 'btn-active-nav' : ''}`}
+              className={`btn ${exportMode === 'stix' ? 'btn-soft-active' : ''}`}
               onClick={() => setExportMode('stix')}
             >
-              STIX 2.1 Bundle (.json)
+              STIX 2.1 (.json)
             </button>
             <button
               type="button"
@@ -575,14 +636,14 @@ export function App() {
                     ? exportPkg.postmortem_markdown
                     : JSON.stringify(exportPkg.stix_bundle, null, 2);
                 void navigator.clipboard.writeText(txt);
-                notify(`Copied ${exportMode === 'postmortem' ? 'Post-Mortem Markdown' : 'STIX 2.1 JSON'}`);
+                notify('Copied report to clipboard');
               }}
             >
-              <Copy size={12} /> Copy
+              <Copy size={13} /> Copy
             </button>
             <button
               type="button"
-              className="btn btn-cobalt"
+              className="btn btn-primary"
               onClick={() => {
                 if (!exportPkg) return;
                 const isMd = exportMode === 'postmortem';
@@ -601,102 +662,103 @@ export function App() {
                 notify(`Downloaded ${a.download}`);
               }}
             >
-              <Download size={12} /> Download
+              <Download size={13} /> Download
             </button>
             <button
               type="button"
               className="btn"
-              aria-label="Close export modal"
+              aria-label="Close export dialog"
               onClick={() => setExportOpen(false)}
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           </div>
         </div>
-        <div style={{ padding: 14 }}>
-          <pre className="code-box" style={{ maxHeight: '62dvh' }}>
+        <div style={{ padding: 18 }}>
+          <pre className="code-box" style={{ maxHeight: '60dvh' }}>
             {exportPkg
               ? exportMode === 'postmortem'
                 ? exportPkg.postmortem_markdown
                 : JSON.stringify(exportPkg.stix_bundle, null, 2)
-              : 'Building package…'}
+              : 'Generating report…'}
           </pre>
         </div>
       </dialog>
 
-      {/* SHA-256 Chain-of-Custody Verification Modal */}
+      {/* SHA-256 Custody Modal */}
       <dialog
         ref={custodyRef}
         className="cb-dialog cb-dialog-wide"
-        aria-label="SHA-256 Chain-of-Custody Verification"
+        aria-label="Evidence Integrity Verification"
         onClose={() => setCustodyOpen(false)}
         onClick={handleDialogBackdropClick}
         {...({ closedby: 'any' } as Record<string, string>)}
       >
-        <div className="pane-header">
+        <div className="dialog-head">
           <div>
-            <strong>SHA-256 Chain-of-Custody Evidence Verification</strong>
-            <div className="mono" style={{ fontSize: '0.71rem', color: 'var(--muted)' }}>
-              SHA256(seq | prev_chain_hash | case_slug | artifact_type | sha256_digest | pinned_by |
-              pinned_at | note)
+            <strong style={{ fontSize: '1.02rem' }}>Tamper-Proof Evidence Chain Check</strong>
+            <div style={{ fontSize: '0.79rem', color: 'var(--muted)' }}>
+              Each saved item links to the previous item’s SHA-256 fingerprint.
             </div>
           </div>
           <button
             type="button"
             className="btn"
-            aria-label="Close custody modal"
+            aria-label="Close verification dialog"
             onClick={() => setCustodyOpen(false)}
           >
-            <X size={13} />
+            <X size={14} />
           </button>
         </div>
-        <div style={{ padding: 14, maxHeight: '64dvh', overflowY: 'auto', display: 'grid', gap: 8 }}>
+        <div style={{ padding: 18, maxHeight: '62dvh', overflowY: 'auto', display: 'grid', gap: 10 }}>
           {custodyData && (
-            <div className="sub-card">
-              <span className={`badge ${custodyData.valid ? 'badge-teal' : 'badge-rose'}`}>
+            <div className="soft-box" style={{ background: custodyData.valid ? 'var(--safe-soft)' : 'var(--danger-soft)' }}>
+              <strong style={{ color: custodyData.valid ? 'var(--safe)' : 'var(--danger)' }}>
                 {custodyData.valid
-                  ? `VERIFIED INTACT · ${custodyData.entry_count} LINKED BLOCKS`
-                  : `TAMPER DETECTED AT BLOCK #${custodyData.broken_at_seq}: ${custodyData.failure_reason}`}
-              </span>
+                  ? `All ${custodyData.entry_count} evidence items verified intact`
+                  : `Tampering detected at item #${custodyData.broken_at_seq}: ${custodyData.failure_reason}`}
+              </strong>
             </div>
           )}
           {(custodyData?.blocks ?? []).map((b) => (
-            <div key={b.seq} className="sub-card mono" style={{ fontSize: '0.71rem' }}>
+            <div key={b.seq} className="soft-box mono" style={{ fontSize: '0.74rem' }}>
               <div>
-                <strong>BLOCK #{b.seq}:</strong> {b.label} ({b.artifact_type}) · {b.pinned_by}
+                <strong>Item #{b.seq}:</strong> {b.label} ({b.pinned_by})
               </div>
-              <div style={{ color: 'var(--muted)' }}>ARTIFACT SHA-256: {b.sha256_digest}</div>
-              <div style={{ color: 'var(--muted)' }}>PREV CHAIN HASH: {b.prev_chain_hash}</div>
-              <div style={{ color: 'var(--teal)', fontWeight: 700 }}>
-                CHAIN HASH: {b.chain_hash}
-              </div>
+              <div style={{ color: 'var(--muted)' }}>Content SHA-256: {b.sha256_digest}</div>
+              <div style={{ color: 'var(--safe)', fontWeight: 700 }}>Chain Hash: {b.chain_hash}</div>
             </div>
           ))}
         </div>
       </dialog>
 
-      {/* Ingest Custom .eml / Sysmon JSON Modal */}
+      {/* Analyze New Email / Log Modal */}
       <dialog
         ref={ingestRef}
         className="cb-dialog cb-dialog-wide"
-        aria-label="Ingest Raw .eml or Sysmon JSON Telemetry"
+        aria-label="Analyze a Suspicious Email or Endpoint Log"
         onClose={() => setIngestOpen(false)}
         onClick={handleDialogBackdropClick}
         {...({ closedby: 'any' } as Record<string, string>)}
       >
-        <div className="pane-header">
-          <strong>Ingest Raw RFC 5322 .eml &amp; Sysmon / EDR Telemetry</strong>
+        <div className="dialog-head">
+          <div>
+            <strong style={{ fontSize: '1.02rem' }}>Analyze a Suspicious Email or Log</strong>
+            <div style={{ fontSize: '0.79rem', color: 'var(--muted)' }}>
+              Paste a raw `.eml` email and/or Sysmon JSON events to open a new guided case.
+            </div>
+          </div>
           <button
             type="button"
             className="btn"
-            aria-label="Close ingest modal"
+            aria-label="Close analyze modal"
             onClick={() => setIngestOpen(false)}
           >
-            <X size={13} />
+            <X size={14} />
           </button>
         </div>
         <form
-          style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}
+          style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}
           onSubmit={async (e) => {
             e.preventDefault();
             try {
@@ -710,11 +772,12 @@ export function App() {
               setWorkbench(wb);
               setNotesDraft('');
               setView('desk');
+              setStep(1);
               setIngestOpen(false);
               await refreshRules();
-              notify(`Opened new case ${wb.active_dossier.case.case_number}`);
+              notify(`Opened ${wb.active_dossier.case.case_number}`);
             } catch (err) {
-              notify(err instanceof Error ? err.message : 'Ingestion failed');
+              notify(err instanceof Error ? err.message : 'Could not parse input');
             }
           }}
         >
@@ -722,45 +785,49 @@ export function App() {
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
-              gap: 8,
+              gap: 10,
             }}
           >
             <input
               className="input"
               value={ingestTitle}
               onChange={(e) => setIngestTitle(e.target.value)}
-              placeholder="Case title"
+              placeholder="Short case title"
               required
             />
             <input
               className="input"
               value={ingestHost}
               onChange={(e) => setIngestHost(e.target.value)}
-              placeholder="Endpoint hostname"
+              placeholder="Computer name"
               required
             />
             <input
               className="input"
               value={ingestUser}
               onChange={(e) => setIngestUser(e.target.value)}
-              placeholder="Affected user"
+              placeholder="Person affected"
               required
             />
           </div>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span className="kpi-lbl">Raw RFC 5322 .eml Message</span>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <span style={{ fontSize: '0.79rem', fontWeight: 700, color: 'var(--muted)' }}>
+              Raw Email (.eml)
+            </span>
             <textarea
               className="textarea mono"
-              rows={7}
+              rows={6}
               value={ingestEml}
               onChange={(e) => setIngestEml(e.target.value)}
             />
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span className="kpi-lbl">Optional Sysmon / EDR Events (JSON Array or NDJSON)</span>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            <span style={{ fontSize: '0.79rem', fontWeight: 700, color: 'var(--muted)' }}>
+              Optional Endpoint Events (JSON / NDJSON)
+            </span>
             <textarea
               className="textarea mono"
-              rows={4}
+              rows={3}
               placeholder='[{"event_id": 1, "pid": 4410, "image": "powershell.exe", "command_line": "powershell.exe -enc ..."}]'
               value={ingestEdr}
               onChange={(e) => setIngestEdr(e.target.value)}
@@ -770,57 +837,52 @@ export function App() {
             <button type="button" className="btn" onClick={() => setIngestOpen(false)}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-cobalt">
-              Dissect &amp; Open Case Tab
+            <button type="submit" className="btn btn-primary">
+              Start Guided Investigation
             </button>
           </div>
         </form>
       </dialog>
 
-      {/* Quick Jump ⌘K Palette */}
+      {/* Quick Search ⌘K */}
       <dialog
         ref={paletteRef}
         className="cb-dialog"
-        aria-label="Quick Jump Command Palette"
+        aria-label="Quick Search"
         onClose={() => setPaletteOpen(false)}
         onClick={handleDialogBackdropClick}
         {...({ closedby: 'any' } as Record<string, string>)}
       >
-        <div
-          style={{
-            padding: '12px 14px',
-            borderBlockEnd: '1px solid var(--border-strong)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <Search size={15} color="var(--muted)" />
-          <input
-            type="search"
-            value={paletteQuery}
-            onChange={(e) => setPaletteQuery(e.target.value)}
-            placeholder="Jump to case tab, STIX 2.1 export, custody check, or tuning…"
-            aria-label="Command palette search"
-            style={{
-              flex: 1,
-              border: 'none',
-              outline: 'none',
-              background: 'transparent',
-              color: 'var(--text)',
-              font: 'inherit',
-            }}
-          />
+        <div className="dialog-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
+            <Search size={16} color="var(--muted)" />
+            <input
+              type="search"
+              value={paletteQuery}
+              onChange={(e) => setPaletteQuery(e.target.value)}
+              placeholder="Jump to a case, step, report, or detection rules…"
+              aria-label="Quick search input"
+              style={{
+                flex: 1,
+                border: 'none',
+                outline: 'none',
+                background: 'transparent',
+                color: 'var(--text)',
+                font: 'inherit',
+                fontSize: '0.92rem',
+              }}
+            />
+          </div>
           <button
             type="button"
             className="btn"
-            aria-label="Close command palette"
+            aria-label="Close quick search"
             onClick={() => setPaletteOpen(false)}
           >
-            <X size={13} />
+            <X size={14} />
           </button>
         </div>
-        <div style={{ padding: 8, maxHeight: 300, overflowY: 'auto' }}>
+        <div style={{ padding: 10, maxHeight: 300, overflowY: 'auto' }}>
           {paletteItems.map((item) => (
             <button
               key={item.id}
@@ -834,18 +896,18 @@ export function App() {
                 textAlign: 'start',
                 border: 'none',
                 background: 'transparent',
-                padding: '8px 10px',
-                borderRadius: 6,
+                padding: '9px 12px',
+                borderRadius: 10,
                 color: 'inherit',
                 font: 'inherit',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: 8,
+                gap: 10,
               }}
             >
-              <span className="badge">{item.group}</span>
-              <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{item.label}</span>
+              <span className="pill">{item.group}</span>
+              <span style={{ fontWeight: 600 }}>{item.label}</span>
             </button>
           ))}
         </div>
