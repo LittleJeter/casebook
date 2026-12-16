@@ -1,0 +1,12 @@
+rule_id: CB-DET-006
+cases:
+  - name: schtasks_create_persistence_triggers
+    should_trigger: true
+    fact:
+      source: process
+      persistence_created: true
+  - name: normal_process_without_persistence_benign
+    should_trigger: false
+    fact:
+      source: process
+      persistence_created: false

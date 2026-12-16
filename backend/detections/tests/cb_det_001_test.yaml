@@ -1,0 +1,23 @@
+rule_id: CB-DET-001
+cases:
+  - name: homoglyph_domain_dmarc_fail_triggers
+    should_trigger: true
+    fact:
+      source: email
+      dmarc: fail
+      is_lookalike: true
+      reply_to_mismatch: false
+  - name: reply_to_mismatch_dmarc_fail_triggers
+    should_trigger: true
+    fact:
+      source: email
+      dmarc: fail
+      is_lookalike: false
+      reply_to_mismatch: true
+  - name: sendgrid_vendor_dmarc_pass_benign
+    should_trigger: false
+    fact:
+      source: email
+      dmarc: pass
+      is_lookalike: false
+      reply_to_mismatch: false

@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: casebook
+      POSTGRES_PASSWORD: casebook_local_password
+      POSTGRES_DB: casebook
+    volumes:
+      - casebook_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U casebook -d casebook"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      CASEBOOK_DATABASE_URL: postgresql+psycopg://casebook:casebook_local_password@db:5432/casebook
+      CASEBOOK_CORS_ORIGINS: http://localhost:3030,http://127.0.0.1:3030,http://localhost:8030,http://127.0.0.1:8030
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8030:8030"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:3030:8080"
+
+volumes:
+  casebook_pgdata:

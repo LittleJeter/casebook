@@ -1,0 +1,14 @@
+rule_id: CB-DET-003
+cases:
+  - name: winword_spawning_cmd_triggers
+    should_trigger: true
+    fact:
+      source: process
+      parent_is_office_or_explorer: true
+      is_lolbin: true
+  - name: system_service_spawning_powershell_benign
+    should_trigger: false
+    fact:
+      source: process
+      parent_is_office_or_explorer: false
+      is_lolbin: true

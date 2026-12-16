@@ -1,0 +1,24 @@
+id: CB-DET-005
+name: LOLBin Proxy Execution with External Network Egress
+description: Detects signed Windows system binaries (rundll32, mshta, certutil, regsvr32, powershell) establishing direct outbound external network connections or download cradles.
+severity: high
+enabled_by_default: true
+log_source: sysmon_edr
+mitre_attack:
+  tactic: Defense Evasion
+  technique_id: T1218.011
+  technique_name: "System Binary Proxy Execution: Rundll32"
+conditions:
+  source: process
+  all_of:
+    is_lolbin: true
+  any_of:
+    - lolbin_network_egress: true
+    - has_download_cradle: true
+rationale: Attackers proxy C2 and payload retrieval through Microsoft-signed binaries (rundll32.exe, mshta.exe) to blend into allowlisted process trees.
+false_positives:
+  - Authorized IT deployment scripts invoking Invoke-WebRequest against internal or vendor artifact mirrors
+response_steps:
+  - Verify DLL entry-point or remote HTA URI referenced on the LOLBin command line
+  - Terminate offending PID and collect dropped DLL/script from disk for hashing
+  - Block destination IP/domain and isolate host if paired with persistence or beaconing

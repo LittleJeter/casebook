@@ -1,0 +1,23 @@
+id: CB-DET-003
+name: Office or Explorer Lure Spawning Shell or LOLBin Interpreter
+description: Detects Microsoft Office applications or Windows Explorer spawning command shells or Living-off-the-Land binaries (cmd, powershell, mshta, rundll32, wscript).
+severity: critical
+enabled_by_default: true
+log_source: sysmon_edr
+mitre_attack:
+  tactic: Execution
+  technique_id: T1204.002
+  technique_name: "User Execution: Malicious File"
+conditions:
+  source: process
+  all_of:
+    parent_is_office_or_explorer: true
+    is_lolbin: true
+rationale: Macro-enabled Office documents (.docm/.xlsm) and weaponized .lnk shortcuts execute stage-1 stagers by spawning cmd.exe, powershell.exe, or mshta.exe as direct children.
+false_positives:
+  - Legacy ERP Excel add-ins invoking local batch scripts
+  - Developer double-clicking a local .bat or .ps1 helper in Explorer
+response_steps:
+  - Inspect child process raw and decoded command line for remote download cradles
+  - Isolate endpoint via EDR if child process initiated external network connections
+  - Quarantine parent document or .lnk file hash across fleet

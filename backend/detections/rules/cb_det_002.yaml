@@ -1,0 +1,27 @@
+id: CB-DET-002
+name: Deceptive HTML Anchor Mismatch or Weaponized Attachment Lure
+description: Detects emails containing an HTML anchor whose visible URL host differs from its actual href target, or delivering macro/script/shortcut attachments under failed DMARC.
+severity: critical
+enabled_by_default: true
+log_source: email_gateway
+mitre_attack:
+  tactic: Initial Access
+  technique_id: T1566.001
+  technique_name: "Phishing: Spearphishing Attachment"
+conditions:
+  source: email
+  any_of:
+    - deceptive_link: true
+    - high_risk_attachment: true
+  exclude_if:
+    - dmarc: pass
+      deceptive_link: false
+      high_risk_attachment: false
+rationale: Deceptive anchor text (e.g., displaying acme.okta.com while linking to an Evilginx AitM proxy) and double-extension .pdf.lnk or .docm attachments are primary initial-access payloads.
+false_positives:
+  - Legacy newsletter click-tracking wrappers rewriting visible plain URLs
+  - Authorized Finance macro template sent from an unaligned partner domain
+response_steps:
+  - Defang and submit target URL or attachment SHA-256 to sandbox / passive-DNS lookup
+  - If clicked by user, revoke active IdP OAuth/SSO sessions immediately (AitM mitigation)
+  - Check Sysmon EventID 1 on recipient workstation for child processes of OUTLOOK.EXE or WINWORD.EXE

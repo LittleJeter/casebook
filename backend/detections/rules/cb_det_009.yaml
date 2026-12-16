@@ -1,0 +1,23 @@
+id: CB-DET-009
+name: High-Entropy DNS Subdomain Tunneling or DGA Exfiltration
+description: Detects DNS queries carrying high-entropy encoded subdomain labels (Shannon entropy >= 4.05 bits/char) indicative of DNS tunneling or DGA callbacks.
+severity: critical
+enabled_by_default: true
+log_source: network_dns
+mitre_attack:
+  tactic: Exfiltration
+  technique_id: T1048.003
+  technique_name: "Exfiltration Over Alternative Protocol: Unencrypted Non-C2 Protocol"
+conditions:
+  source: dns_query
+  all_of:
+    is_high_entropy_dns: true
+    max_entropy:
+      gte: 4.05
+rationale: Normal hostnames (api.acme.io, billing.cloudmetrics.io) exhibit Shannon entropy around 2.5-3.4 bits/char; hex or Base32 data exfiltration chunks embedded in DNS labels push entropy above 4.05 bits/char.
+false_positives:
+  - Anti-spam DNSBL / DKIM selector lookups or CDN cache-busting UUID subdomains
+response_steps:
+  - Sinkhole the target base domain on internal DNS resolvers
+  - Identify process issuing the DNS queries (Sysmon EventID 22) and inspect prior credential/file access
+  - Estimate maximum exfiltrated byte volume from unique query count and label length

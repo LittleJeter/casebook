@@ -1,0 +1,12 @@
+rule_id: CB-DET-007
+cases:
+  - name: comsvcs_lsass_minidump_triggers
+    should_trigger: true
+    fact:
+      source: process
+      lsass_or_cred_dump: true
+  - name: standard_browser_process_benign
+    should_trigger: false
+    fact:
+      source: process
+      lsass_or_cred_dump: false

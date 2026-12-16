@@ -1,0 +1,16 @@
+rule_id: CB-DET-005
+cases:
+  - name: rundll32_external_egress_triggers
+    should_trigger: true
+    fact:
+      source: process
+      is_lolbin: true
+      lolbin_network_egress: true
+      has_download_cradle: false
+  - name: local_only_powershell_benign
+    should_trigger: false
+    fact:
+      source: process
+      is_lolbin: true
+      lolbin_network_egress: false
+      has_download_cradle: false

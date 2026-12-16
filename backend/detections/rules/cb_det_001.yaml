@@ -1,0 +1,25 @@
+id: CB-DET-001
+name: Lookalike Domain or Spoofed Sender with Failed DMARC
+description: Detects inbound email failing DMARC alignment while using a homoglyph/typosquat lookalike domain or divergent Reply-To drop domain.
+severity: high
+enabled_by_default: true
+log_source: email_gateway
+mitre_attack:
+  tactic: Initial Access
+  technique_id: T1566.002
+  technique_name: "Phishing: Spearphishing Link"
+conditions:
+  source: email
+  all_of:
+    dmarc: fail
+  any_of:
+    - is_lookalike: true
+    - reply_to_mismatch: true
+rationale: Legitimate third-party SaaS senders (e.g., SendGrid) pass DKIM/DMARC even when SPF softfails, whereas brand-impersonation lures combine DMARC failure with homoglyph domains or external Reply-To collection mailboxes.
+false_positives:
+  - Newly acquired subsidiary domain prior to DNS DKIM/DMARC publication
+  - Misconfigured internal lab mail relay testing external brand templates
+response_steps:
+  - Block sender domain and Return-Path envelope domain on Exchange/Proofpoint transport gateway
+  - Purge matching Message-ID from recipient mailboxes across the tenant
+  - Pivot to recipient endpoint telemetry to check whether embedded links or attachments were opened

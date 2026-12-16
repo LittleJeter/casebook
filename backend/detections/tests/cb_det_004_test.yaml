@@ -1,0 +1,14 @@
+rule_id: CB-DET-004
+cases:
+  - name: encoded_command_powershell_triggers
+    should_trigger: true
+    fact:
+      source: process
+      is_lolbin: true
+      was_obfuscated: true
+  - name: cleartext_signed_healthcheck_script_benign
+    should_trigger: false
+    fact:
+      source: process
+      is_lolbin: true
+      was_obfuscated: false

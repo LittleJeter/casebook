@@ -1,0 +1,14 @@
+rule_id: CB-DET-009
+cases:
+  - name: high_entropy_dns_exfil_triggers
+    should_trigger: true
+    fact:
+      source: dns_query
+      is_high_entropy_dns: true
+      max_entropy: 4.42
+  - name: standard_corporate_hostname_benign
+    should_trigger: false
+    fact:
+      source: dns_query
+      is_high_entropy_dns: false
+      max_entropy: 2.85

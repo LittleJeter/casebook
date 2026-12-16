@@ -1,0 +1,23 @@
+rule_id: CB-DET-002
+cases:
+  - name: deceptive_aitm_anchor_triggers
+    should_trigger: true
+    fact:
+      source: email
+      dmarc: fail
+      deceptive_link: true
+      high_risk_attachment: false
+  - name: macro_docm_attachment_triggers
+    should_trigger: true
+    fact:
+      source: email
+      dmarc: fail
+      deceptive_link: false
+      high_risk_attachment: true
+  - name: standard_pdf_invoice_aligned_benign
+    should_trigger: false
+    fact:
+      source: email
+      dmarc: pass
+      deceptive_link: false
+      high_risk_attachment: false

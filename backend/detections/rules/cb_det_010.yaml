@@ -1,0 +1,24 @@
+id: CB-DET-010
+name: Threat-Intel Attributed Newly Registered Phishing or C2 Infrastructure
+description: Detects communication with or lure delivery from external domains/IPs attributed as malicious in Threat-Intel / Passive-DNS feeds with domain age <= 14 days.
+severity: high
+enabled_by_default: true
+log_source: threat_intel
+mitre_attack:
+  tactic: Command and Control
+  technique_id: T1583.001
+  technique_name: "Acquire Infrastructure: Domains"
+conditions:
+  source: ioc
+  all_of:
+    intel_verdict: malicious
+    confidence:
+      gte: 85
+    first_seen_days:
+      lte: 14
+rationale: Adversaries operationalize newly registered lookalike domains and short-lived VPS redirectors (<14 days old) for AitM proxies, stage-2 loaders, and C2 channels.
+false_positives:
+  - Shared CDN edge IP hosting both malicious and benign tenants (verify SNI/Host header)
+response_steps:
+  - Export STIX 2.1 Indicator Bundle and push blocklist to firewall, DNS resolver, and secure email gateway
+  - Search historical SIEM/DNS logs over past 14 days for any other internal hosts contacting the indicator

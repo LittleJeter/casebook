@@ -1,0 +1,21 @@
+id: CB-DET-006
+name: Scheduled Task or Registry CurrentVersion\Run Persistence
+description: Detects user-mode or LOLBin creation of Scheduled Tasks (schtasks /create) or CurrentVersion\Run autorun registry values.
+severity: high
+enabled_by_default: true
+log_source: sysmon_edr
+mitre_attack:
+  tactic: Persistence
+  technique_id: T1053.005
+  technique_name: "Scheduled Task/Job: Scheduled Task"
+conditions:
+  source: process
+  all_of:
+    persistence_created: true
+rationale: Post-exploitation stagers survive reboots by registering recurring schtasks entries or HKCU\Software\Microsoft\Windows\CurrentVersion\Run values pointing to dropped DLLs or HTA URLs.
+false_positives:
+  - Approved software updaters creating scheduled maintenance tasks during MSI installation
+response_steps:
+  - Inspect TaskName (/tn) or Run value target binary path and delete unauthorized autorun entry
+  - Hash and ban the persisted payload file across EDR policy
+  - Audit parent process tree to identify initial execution vector

@@ -1,0 +1,16 @@
+rule_id: CB-DET-008
+cases:
+  - name: five_callbacks_low_jitter_c2_triggers
+    should_trigger: true
+    fact:
+      source: network_beacon
+      is_periodic_beacon: true
+      callback_count: 5
+      jitter_cv: 0.04
+  - name: bursty_human_web_browsing_benign
+    should_trigger: false
+    fact:
+      source: network_beacon
+      is_periodic_beacon: false
+      callback_count: 6
+      jitter_cv: 0.92

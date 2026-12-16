@@ -1,0 +1,22 @@
+id: CB-DET-004
+name: Obfuscated or Base64 EncodedCommand PowerShell Execution
+description: Detects PowerShell or CMD invocations using UTF-16LE Base64 -EncodedCommand, caret (^), or backtick (`) evasion markers.
+severity: high
+enabled_by_default: true
+log_source: sysmon_edr
+mitre_attack:
+  tactic: Defense Evasion
+  technique_id: T1027.010
+  technique_name: "Obfuscated Files or Information: Command Obfuscation"
+conditions:
+  source: process
+  all_of:
+    is_lolbin: true
+    was_obfuscated: true
+rationale: Administrative scripts run from signed .ps1 files in readable cleartext; caret/backtick splitting and hidden UTF-16LE -EncodedCommand stagers indicate evasion of static string signatures.
+false_positives:
+  - SCCM / Intune or Ansible automation wrappers passing Base64-serialized parameters
+response_steps:
+  - Decode UTF-16LE / UTF-8 Base64 payload and extract embedded stage-2 URLs or IPs
+  - Pin decoded payload to Casebook Evidence Locker with SHA-256 chain hash
+  - Block extracted C2/stager domains at DNS and proxy layers

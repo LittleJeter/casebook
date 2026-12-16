@@ -1,0 +1,25 @@
+id: CB-DET-008
+name: Low-Jitter Periodic Outbound C2 Beaconing
+description: Detects processes making 4 or more outbound callbacks to an external IP with low inter-arrival Coefficient of Variation (CV <= 0.22).
+severity: critical
+enabled_by_default: true
+log_source: network_dns
+mitre_attack:
+  tactic: Command and Control
+  technique_id: T1071.001
+  technique_name: "Application Layer Protocol: Web Protocols"
+conditions:
+  source: network_beacon
+  all_of:
+    is_periodic_beacon: true
+    callback_count:
+      gte: 4
+    jitter_cv:
+      lte: 0.22
+rationale: Human web browsing produces bursty, high-variance connection intervals (CV > 0.8), whereas C2 implants sleep on a fixed timer with modest jitter (e.g., 60s +/- 5-15%, CV <= 0.22).
+false_positives:
+  - Known enterprise telemetry or health-heartbeat agents polling vendor SaaS endpoints
+response_steps:
+  - Correlate beaconing process GUID with parent execution chain and loaded DLLs
+  - Block destination IP/ASN at perimeter firewall and proxy
+  - Isolate host before implant receives interactive tasking from C2 operator

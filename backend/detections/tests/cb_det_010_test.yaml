@@ -1,0 +1,23 @@
+rule_id: CB-DET-010
+cases:
+  - name: newly_registered_malicious_c2_triggers
+    should_trigger: true
+    fact:
+      source: ioc
+      intel_verdict: malicious
+      confidence: 95
+      first_seen_days: 2
+  - name: established_sendgrid_esp_benign
+    should_trigger: false
+    fact:
+      source: ioc
+      intel_verdict: benign_known
+      confidence: 99
+      first_seen_days: 3650
+  - name: unattributed_unknown_ioc_does_not_false_alert
+    should_trigger: false
+    fact:
+      source: ioc
+      intel_verdict: unattributed_unknown
+      confidence: 0
+      first_seen_days: 9999

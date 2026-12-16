@@ -1,0 +1,469 @@
+:root {
+  color-scheme: light dark;
+
+  /* Clinical Forensic Lab Slate-White & Deep Carbon-Navy */
+  --bg: light-dark(#eef2f7, #080d17);
+  --chrome: light-dark(#e2e8f0, #0d1424);
+  --surface: light-dark(#ffffff, #11192b);
+  --surface-alt: light-dark(#f6f8fc, #162036);
+  --border: light-dark(#d5deea, #22304d);
+  --border-strong: light-dark(#b7c5d8, #304369);
+
+  --text: light-dark(#0f172a, #f1f5f9);
+  --muted: light-dark(#475569, #94a3b8);
+  --faint: light-dark(#64748b, #64748b);
+
+  /* Forensic Signal Accents */
+  --cobalt: light-dark(#0284c7, #38bdf8);
+  --violet: light-dark(#6d28d9, #a78bfa);
+  --rose: light-dark(#e11d48, #fb7185);
+  --teal: light-dark(#0d9488, #2dd4bf);
+  --amber: light-dark(#b45309, #fbbf24);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top Safari / Xcode Document Case-Tab Chrome Strip */
+.lab-top-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--chrome);
+  border-block-end: 1.5px solid var(--border-strong);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 14px;
+  min-height: 46px;
+}
+
+.lab-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  padding-inline-end: 10px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.lab-brand-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--cobalt);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 22%, transparent);
+}
+
+/* Single-Row Scrollable Case File Folder Tabs */
+.case-tab-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+  flex: 1;
+  min-width: 0;
+  padding-block-start: 6px;
+}
+
+.case-tab-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.case-doc-tab {
+  position: relative;
+  flex: 0 1 auto;
+  min-inline-size: 165px;
+  max-inline-size: 270px;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  background: color-mix(in srgb, var(--surface) 48%, transparent);
+  border: 1px solid var(--border);
+  border-block-end: none;
+  border-radius: 7px 7px 0 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: start;
+}
+
+.case-doc-tab:hover {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--text);
+}
+
+.case-doc-tab[aria-current='true'] {
+  min-inline-size: max-content;
+  max-inline-size: none;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* WCAG 1.4.1 non-color active tab bar */
+.case-doc-tab[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  border-block-start: 3px solid var(--cobalt);
+  border-radius: 6px 6px 0 0;
+}
+
+.case-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-actions-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+/* Case Dossier Header Ribbon */
+.dossier-ribbon {
+  background: var(--surface);
+  border-block-end: 1px solid var(--border-strong);
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dossier-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.dossier-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 8px;
+}
+
+.kpi-tile {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 11px;
+  min-width: 0;
+}
+
+.kpi-num {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.kpi-lbl {
+  font-size: 0.69rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+/* 3-Pane Forensic Triptych Desk */
+.triptych-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr) minmax(0, 1.02fr);
+  gap: 14px;
+  padding: 16px 20px 32px;
+  align-items: start;
+}
+
+@media (max-width: 1260px) {
+  .triptych-desk {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+}
+
+@media (max-width: 920px) {
+  .triptych-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-top-chrome {
+    flex-wrap: wrap;
+  }
+}
+
+.forensic-pane {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-header {
+  padding: 11px 14px;
+  background: var(--surface-alt);
+  border-block-end: 1px solid var(--border-strong);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pane-step-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--cobalt);
+}
+
+.pane-title {
+  margin: 1px 0 0;
+  font-size: 0.94rem;
+  font-weight: 760;
+}
+
+.pane-body {
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Process Tree Rows */
+.proc-node-btn {
+  width: 100%;
+  text-align: start;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.proc-node-btn:hover {
+  border-color: var(--cobalt);
+}
+
+.proc-node-btn[data-selected='true'] {
+  border-color: var(--cobalt);
+  border-inline-start: 3.5px solid var(--cobalt);
+  background: color-mix(in srgb, var(--cobalt) 8%, var(--surface));
+}
+
+/* Reusable Badges, Buttons, Inputs, Pre */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 740;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--text);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.badge-rose {
+  background: color-mix(in srgb, var(--rose) 13%, transparent);
+  color: var(--rose);
+  border-color: color-mix(in srgb, var(--rose) 38%, transparent);
+}
+
+.badge-teal {
+  background: color-mix(in srgb, var(--teal) 13%, transparent);
+  color: var(--teal);
+  border-color: color-mix(in srgb, var(--teal) 38%, transparent);
+}
+
+.badge-cobalt {
+  background: color-mix(in srgb, var(--cobalt) 13%, transparent);
+  color: var(--cobalt);
+  border-color: color-mix(in srgb, var(--cobalt) 38%, transparent);
+}
+
+.badge-violet {
+  background: color-mix(in srgb, var(--violet) 13%, transparent);
+  color: var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 38%, transparent);
+}
+
+.badge-amber {
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 38%, transparent);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.77rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--cobalt);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-cobalt {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #ffffff;
+}
+
+.btn-rose {
+  background: color-mix(in srgb, var(--rose) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--rose) 48%, transparent);
+  color: var(--rose);
+}
+
+.btn-active-nav {
+  background: color-mix(in srgb, var(--cobalt) 15%, var(--surface));
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+
+.input,
+.select,
+.textarea {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: 0.8rem;
+  min-width: 0;
+}
+
+.code-box {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.sub-card {
+  padding: 10px 11px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Native <dialog> Modals */
+.cb-dialog {
+  width: min(640px, calc(100vw - 28px));
+  max-height: 86dvh;
+  padding: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+}
+
+.cb-dialog-wide {
+  width: min(880px, calc(100vw - 28px));
+}
+
+.cb-dialog::backdrop {
+  background: rgb(8 13 23 / 0.55);
+  backdrop-filter: blur(3px);
+}
+
+.cb-toast {
+  position: fixed;
+  inset-block-end: 18px;
+  inset-inline-end: 18px;
+  z-index: 90;
+  padding: 10px 15px;
+  border-radius: 7px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 0.8rem;
+  font-weight: 650;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.25);
+}

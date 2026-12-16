@@ -1,0 +1,21 @@
+id: CB-DET-007
+name: LSASS Process Memory Access or comsvcs.dll MiniDump Credential Theft
+description: Detects processes opening high-privilege handles to lsass.exe (Sysmon EventID 10) or invoking comsvcs.dll MiniDump to harvest OS credentials.
+severity: critical
+enabled_by_default: true
+log_source: sysmon_edr
+mitre_attack:
+  tactic: Credential Access
+  technique_id: T1003.001
+  technique_name: "OS Credential Dumping: LSASS Memory"
+conditions:
+  source: process
+  all_of:
+    lsass_or_cred_dump: true
+rationale: Dumping LSASS memory exposes NTLM hashes, Kerberos tickets, and SSO tokens in memory and almost never occurs outside EDR agents or active credential-theft intrusions.
+false_positives:
+  - Signed endpoint security / crash-dump diagnostic agent explicitly opening lsass.exe
+response_steps:
+  - Immediately isolate affected workstation via EDR containment
+  - Force password reset, Kerberos TGT invalidation, and SSO session revocation for logged-in user
+  - Delete any generated .dmp file on disk and hunt for lateral movement from affected host
