@@ -5,11 +5,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.forensics.timeline_hunt import (
     hunt_fleet_blast_radius,
 )
 from app.intel.ip_whois import lookup_ip_ownership
+from app.security import AppSecHardeningMiddleware
 from app.service import (
     activate_case,
     bootstrap_cases,
@@ -55,6 +56,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(AppSecHardeningMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
@@ -65,32 +67,32 @@ app.add_middleware(
 
 
 class PinEvidenceRequest(BaseModel):
-    artifact_type: str
-    label: str
-    content_excerpt: str
-    pinned_by: str = "analyst.soc@acme.io"
-    note: str = ""
+    artifact_type: str = Field(min_length=2, max_length=48)
+    label: str = Field(min_length=2, max_length=220)
+    content_excerpt: str = Field(min_length=1, max_length=20_000)
+    pinned_by: str = Field(default="analyst.soc@acme.io", min_length=3, max_length=120)
+    note: str = Field(default="", max_length=2_000)
 
 
 class ContainmentRequest(BaseModel):
-    action_type: str
-    target: str
-    actor: str = "analyst.soc@acme.io"
+    action_type: str = Field(min_length=3, max_length=64)
+    target: str = Field(min_length=2, max_length=260)
+    actor: str = Field(default="analyst.soc@acme.io", min_length=3, max_length=120)
 
 
 class DispositionRequest(BaseModel):
-    status: str | None = None
-    disposition: str | None = None
-    analyst_notes: str | None = None
+    status: str | None = Field(default=None, max_length=32)
+    disposition: str | None = Field(default=None, max_length=48)
+    analyst_notes: str | None = Field(default=None, max_length=8_000)
 
 
 class CreateTuningRuleRequest(BaseModel):
-    rule_id: str
-    scope_field: str
-    scope_value: str
-    justification: str
-    expires_in_days: int | None = None
-    created_by: str = "analyst.soc@acme.io"
+    rule_id: str = Field(min_length=3, max_length=32)
+    scope_field: str = Field(min_length=3, max_length=48)
+    scope_value: str = Field(min_length=1, max_length=260)
+    justification: str = Field(min_length=1, max_length=1_000)
+    expires_in_days: int | None = Field(default=None, ge=1, le=90)
+    created_by: str = Field(default="analyst.soc@acme.io", min_length=3, max_length=120)
 
 
 class RuleToggleRequest(BaseModel):
@@ -98,14 +100,14 @@ class RuleToggleRequest(BaseModel):
 
 
 class ScratchpadRequest(BaseModel):
-    raw_text: str
+    raw_text: str = Field(max_length=100_000)
 
 
 class CustomIngestRequest(BaseModel):
-    title: str = "Analyst Imported Investigation"
-    host_name: str = "WKSTN-IMPORT-01"
-    affected_user: str = "ACME\\reported.user"
-    raw_eml: str = ""
+    title: str = Field(default="Analyst Imported Investigation", max_length=220)
+    host_name: str = Field(default="WKSTN-IMPORT-01", max_length=120)
+    affected_user: str = Field(default="ACME\\reported.user", max_length=140)
+    raw_eml: str = Field(default="", max_length=2_000_000)
     edr_payload: str | list[dict[str, Any]] | None = None
 
 
@@ -140,15 +142,16 @@ def post_reset_case(slug: str, db: DbSession) -> dict[str, Any]:
 
 @app.post("/api/v1/cases/{slug}/pin-evidence")
 def post_pin_evidence(
-    slug: str, payload: PinEvidenceRequest, db: DbSession
+    slug: str, payload: PinEvidenceRequest, request: Request, db: DbSession
 ) -> dict[str, Any]:
+    actor = getattr(request.state, "authenticated_principal", None) or payload.pinned_by
     pin_evidence_item(
         db,
         case_slug=slug,
         artifact_type=payload.artifact_type,
         label=payload.label,
         content_excerpt=payload.content_excerpt,
-        pinned_by=payload.pinned_by,
+        pinned_by=actor,
         note=payload.note,
     )
     db.commit()
@@ -162,15 +165,16 @@ def get_verify_custody(slug: str, db: DbSession) -> dict[str, Any]:
 
 @app.post("/api/v1/cases/{slug}/contain")
 def post_contain_case(
-    slug: str, payload: ContainmentRequest, db: DbSession
+    slug: str, payload: ContainmentRequest, request: Request, db: DbSession
 ) -> dict[str, Any]:
+    actor = getattr(request.state, "authenticated_principal", None) or payload.actor
     try:
         return execute_containment_action(
             db,
             slug=slug,
             action_type=payload.action_type,
             target=payload.target,
-            actor=payload.actor,
+            actor=actor,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -194,8 +198,9 @@ def patch_case_disposition(
 
 @app.post("/api/v1/tuning-rules")
 def post_tuning_rule(
-    payload: CreateTuningRuleRequest, db: DbSession
+    payload: CreateTuningRuleRequest, request: Request, db: DbSession
 ) -> dict[str, Any]:
+    creator = getattr(request.state, "authenticated_principal", None) or payload.created_by
     try:
         return create_tuning_rule(
             db,
@@ -204,7 +209,7 @@ def post_tuning_rule(
             scope_value=payload.scope_value,
             justification=payload.justification,
             expires_in_days=payload.expires_in_days,
-            created_by=payload.created_by,
+            created_by=creator,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -295,13 +300,19 @@ def get_case_export(slug: str, db: DbSession) -> dict[str, Any]:
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if FRONTEND_DIST.exists():
-    assets_dir = FRONTEND_DIST / "assets"
+    resolved_dist = FRONTEND_DIST.resolve()
+    assets_dir = resolved_dist / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_spa(full_path: str) -> FileResponse:
-        candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        if full_path:
+            candidate = (resolved_dist / full_path).resolve()
+            if (
+                candidate.is_relative_to(resolved_dist)
+                and candidate.is_file()
+                and not any(p.startswith(".") for p in candidate.relative_to(resolved_dist).parts)
+            ):
+                return FileResponse(candidate)
+        return FileResponse(resolved_dist / "index.html")

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import EvidenceLockerItem
+from app.security import safe_cli_token
 
 GENESIS_CUSTODY_HASH = "0" * 64
 
@@ -161,29 +162,30 @@ def verify_case_custody_chain(db: Session, case_slug: str) -> dict[str, Any]:
 
 
 def synthesize_containment_cli(action_type: str, target: str) -> str:
+    quoted = safe_cli_token(target)
     if action_type == "isolate_host":
         return (
-            f"falconctl --contain-host --hostname \"{target}\" "
-            f"--comment \"Casebook SOC network containment (EDR tunnel preserved)\""
+            f"falconctl --contain-host --hostname {quoted} "
+            f"--comment 'Casebook SOC network containment (EDR tunnel preserved)'"
         )
     if action_type == "block_sender_domain":
         return (
             f"New-TenantAllowBlockListItems -ListType Sender -Block "
-            f"-Entries \"{target}\" -NoExpiration:$false -ExpirationDate (Get-Date).AddDays(30)"
+            f"-Entries {quoted} -NoExpiration:$false -ExpirationDate (Get-Date).AddDays(30)"
         )
     if action_type == "ban_sha256_hash":
         return (
-            f"defender-cli indicator add --type FileSha256 --value \"{target}\" "
+            f"defender-cli indicator add --type FileSha256 --value {quoted} "
             f"--action BlockAndRemediate --severity High"
         )
     if action_type == "sinkhole_c2_domain":
         return (
-            f"unbound-control local_zone \"{target}\" always_nxdomain && "
-            f"paloalto-edl-cli append --list soc-c2-blocklist --entry \"{target}\""
+            f"unbound-control local_zone {quoted} always_nxdomain && "
+            f"paloalto-edl-cli append --list soc-c2-blocklist --entry {quoted}"
         )
     if action_type == "revoke_oauth_sessions":
         return (
-            f"okta-cli users clear-sessions --user \"{target}\" --oauth-tokens && "
-            f"Revoke-MgUserSignInSession -UserId \"{target}\""
+            f"okta-cli users clear-sessions --user {quoted} --oauth-tokens && "
+            f"Revoke-MgUserSignInSession -UserId {quoted}"
         )
     raise ValueError(f"Unsupported containment action_type: {action_type}")
