@@ -1,5 +1,7 @@
 # Casebook
 
+[![CI](https://github.com/LittleJeter/casebook/actions/workflows/ci.yml/badge.svg)](https://github.com/LittleJeter/casebook/actions/workflows/ci.yml)
+
 **Phishing, EDR process-tree, and DFIR case workbench for Tier 1–2 Security Analysts — dissects raw RFC 5322 `.eml` lures, builds parent-child Sysmon process execution trees with deterministic PowerShell/LOLBin de-obfuscation, scores C2 beacon periodicity and DNS Shannon entropy, defangs and enriches IOCs, and exports SHA-256 chain-of-custody post-mortems and STIX 2.1 bundles.**
 
 Most entry-to-mid SOC tools isolate phishing email headers from endpoint process telemetry and network C2 logs—forcing analysts to pivot across three disconnected consoles while manually decoding Base64 PowerShell and defanging URLs. **Casebook** unifies the full blue-team investigation lifecycle on a single 3-pane Forensic Triptych desk:
